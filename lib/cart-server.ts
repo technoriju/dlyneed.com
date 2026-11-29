@@ -41,7 +41,7 @@ export async function hydrateCartItems(
   const variants = await db.variant.findMany({
     where: {
       id: { in: variantIds },
-      product: { isActive: true },
+      product: { isActive: true, productType: "DIRECT" },
     },
     include: {
       product: {

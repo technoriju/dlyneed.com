@@ -19,6 +19,11 @@ export interface AdminProduct {
   isActive: boolean;
   isBestSeller: boolean;
   totalStock: number;
+  productType?: "DIRECT" | "AFFILIATE";
+  affiliateUrl?: string | null;
+  affiliatePlatform?: string | null;
+  affiliateButtonText?: string | null;
+  clickCount?: number;
   variants: Array<{
     id: string;
     value: string;
@@ -26,6 +31,13 @@ export interface AdminProduct {
     stock: number;
   }>;
 }
+
+const PLATFORM_PRESETS = [
+  { id: "Amazon", label: "Amazon", defaultCta: "Buy on Amazon" },
+  { id: "Flipkart", label: "Flipkart", defaultCta: "Buy on Flipkart" },
+  { id: "Myntra", label: "Myntra", defaultCta: "Buy on Myntra" },
+  { id: "Other", label: "Other / Custom", defaultCta: "Buy from Partner" },
+];
 
 interface AdminProductsViewProps {
   initialProducts: AdminProduct[];
@@ -40,12 +52,18 @@ export function AdminProductsView({
   const [search, setSearch] = useState("");
   const [selectedCat, setSelectedCat] = useState("all");
   const [statusFilter, setStatusFilter] = useState("all");
+  const [typeFilter, setTypeFilter] = useState("all");
 
   // Modal State for Add / Edit
   const [isModalOpen, setIsModalOpen] = useState(false);
   const [editingProduct, setEditingProduct] = useState<AdminProduct | null>(null);
 
   // Form Fields
+  const [productType, setProductType] = useState<"DIRECT" | "AFFILIATE">("DIRECT");
+  const [affiliateUrl, setAffiliateUrl] = useState("");
+  const [affiliatePlatform, setAffiliatePlatform] = useState("Amazon");
+  const [affiliateButtonText, setAffiliateButtonText] = useState("Buy on Amazon");
+
   const [name, setName] = useState("");
   const [slug, setSlug] = useState("");
   const [description, setDescription] = useState("");
@@ -67,6 +85,7 @@ export function AdminProductsView({
     if (selectedCat !== "all" && p.category.slug !== selectedCat) return false;
     if (statusFilter === "active" && !p.isActive) return false;
     if (statusFilter === "inactive" && p.isActive) return false;
+    if (typeFilter !== "all" && (p.productType || "DIRECT") !== typeFilter) return false;
     if (
       search &&
       !p.name.toLowerCase().includes(search.toLowerCase()) &&
@@ -77,8 +96,20 @@ export function AdminProductsView({
     return true;
   });
 
+  const handlePlatformChange = (newPlatform: string) => {
+    setAffiliatePlatform(newPlatform);
+    const matched = PLATFORM_PRESETS.find((p) => p.id === newPlatform);
+    if (matched) {
+      setAffiliateButtonText(matched.defaultCta);
+    }
+  };
+
   const openAddModal = () => {
     setEditingProduct(null);
+    setProductType("DIRECT");
+    setAffiliateUrl("");
+    setAffiliatePlatform("Amazon");
+    setAffiliateButtonText("Buy on Amazon");
     setName("");
     setSlug("");
     setDescription("");
@@ -98,6 +129,10 @@ export function AdminProductsView({
 
   const openEditModal = (p: AdminProduct) => {
     setEditingProduct(p);
+    setProductType(p.productType || "DIRECT");
+    setAffiliateUrl(p.affiliateUrl || "");
+    setAffiliatePlatform(p.affiliatePlatform || "Amazon");
+    setAffiliateButtonText(p.affiliateButtonText || "Buy on Amazon");
     setName(p.name);
     setSlug(p.slug);
     setDescription(p.description);
@@ -140,6 +175,18 @@ export function AdminProductsView({
       return;
     }
 
+    if (productType === "AFFILIATE") {
+      const trimmedUrl = affiliateUrl.trim();
+      if (!trimmedUrl) {
+        setFormError("Affiliate target URL is required for affiliate products");
+        return;
+      }
+      if (!trimmedUrl.startsWith("http://") && !trimmedUrl.startsWith("https://")) {
+        setFormError("Affiliate URL must start with http:// or https://");
+        return;
+      }
+    }
+
     setSaving(true);
     try {
       if (editingProduct) {
@@ -156,6 +203,10 @@ export function AdminProductsView({
             mrpPaise: mrpNum,
             isBestSeller,
             isActive,
+            productType,
+            affiliateUrl: productType === "AFFILIATE" ? affiliateUrl.trim() : null,
+            affiliatePlatform: productType === "AFFILIATE" ? affiliatePlatform.trim() : null,
+            affiliateButtonText: productType === "AFFILIATE" ? affiliateButtonText.trim() : null,
           }),
         });
 
@@ -172,6 +223,7 @@ export function AdminProductsView({
                   ...item,
                   ...data.product,
                   totalStock: item.totalStock,
+                  clickCount: item.clickCount,
                 }
               : item
           )
@@ -194,13 +246,20 @@ export function AdminProductsView({
             isBestSeller,
             isActive,
             optionName: optionName.trim(),
-            variants: [
-              {
-                value: variantValue.trim(),
-                sku: variantSku.trim() || `SKU-${slug}`,
-                stock: stockNum,
-              },
-            ],
+            productType,
+            affiliateUrl: productType === "AFFILIATE" ? affiliateUrl.trim() : null,
+            affiliatePlatform: productType === "AFFILIATE" ? affiliatePlatform.trim() : null,
+            affiliateButtonText: productType === "AFFILIATE" ? affiliateButtonText.trim() : null,
+            variants:
+              productType === "AFFILIATE"
+                ? []
+                : [
+                    {
+                      value: variantValue.trim(),
+                      sku: variantSku.trim() || `SKU-${slug}`,
+                      stock: stockNum,
+                    },
+                  ],
           }),
         });
 
@@ -212,7 +271,8 @@ export function AdminProductsView({
 
         const newP = {
           ...data.product,
-          totalStock: stockNum,
+          totalStock: productType === "AFFILIATE" ? 0 : stockNum,
+          clickCount: 0,
         };
         setProducts((prev) => [newP, ...prev]);
         setIsModalOpen(false);
@@ -297,6 +357,16 @@ export function AdminProductsView({
           <option value="active">Active Only</option>
           <option value="inactive">Draft / Inactive</option>
         </select>
+
+        <select
+          value={typeFilter}
+          onChange={(e) => setTypeFilter(e.target.value)}
+          className="h-9 rounded-lg border border-border-strong bg-surface px-3 text-xs text-ink-900 outline-none cursor-pointer"
+        >
+          <option value="all">All Product Models</option>
+          <option value="DIRECT">📦 Own Products (Direct)</option>
+          <option value="AFFILIATE">🔗 Affiliate Products</option>
+        </select>
       </div>
 
       {/* Products Table */}
@@ -307,7 +377,7 @@ export function AdminProductsView({
               <th className="p-3.5 font-semibold">Product</th>
               <th className="p-3.5 font-semibold">Category</th>
               <th className="p-3.5 font-semibold">Price / MRP</th>
-              <th className="p-3.5 font-semibold">Stock</th>
+              <th className="p-3.5 font-semibold">Stock / Fulfillment</th>
               <th className="p-3.5 font-semibold">Status</th>
               <th className="p-3.5 font-semibold text-right">Actions</th>
             </tr>
@@ -316,6 +386,7 @@ export function AdminProductsView({
             {filtered.map((p) => {
               const imgs = Array.isArray(p.images) ? p.images : [p.images];
               const img = imgs[0] || "/images/products/backpack.jpg";
+              const isAffiliate = p.productType === "AFFILIATE";
 
               return (
                 <tr key={p.id} className="hover:bg-surface-muted/50 transition-colors">
@@ -331,13 +402,24 @@ export function AdminProductsView({
                         />
                       </div>
                       <div>
-                        <Link
-                          href={`/product/${p.slug}`}
-                          target="_blank"
-                          className="font-bold text-ink-900 hover:text-brand-600 transition-colors"
-                        >
-                          {p.name}
-                        </Link>
+                        <div className="flex items-center gap-2">
+                          <Link
+                            href={`/product/${p.slug}`}
+                            target="_blank"
+                            className="font-bold text-ink-900 hover:text-brand-600 transition-colors"
+                          >
+                            {p.name}
+                          </Link>
+                          {isAffiliate ? (
+                            <span className="inline-flex items-center gap-1 rounded bg-amber-50 px-1.5 py-0.5 text-[10px] font-semibold text-amber-800 border border-amber-200">
+                              <span>🔗</span> {p.affiliatePlatform || "Affiliate"}
+                            </span>
+                          ) : (
+                            <span className="inline-flex items-center gap-1 rounded bg-blue-50 px-1.5 py-0.5 text-[10px] font-semibold text-blue-700 border border-blue-200">
+                              <span>📦</span> Direct
+                            </span>
+                          )}
+                        </div>
                         <span className="block text-[11px] text-ink-500">
                           slug: <code>{p.slug}</code>
                         </span>
@@ -352,16 +434,29 @@ export function AdminProductsView({
                     </span>
                   </td>
                   <td className="p-3.5">
-                    <span
-                      className={`font-semibold ${
-                        p.totalStock <= 5 ? "text-warn" : "text-ink-900"
-                      }`}
-                    >
-                      {p.totalStock} units
-                    </span>
-                    <span className="block text-[10px] text-ink-400">
-                      {p.variants.length} variant{p.variants.length === 1 ? "" : "s"}
-                    </span>
+                    {isAffiliate ? (
+                      <div>
+                        <span className="font-semibold text-ink-700">
+                          External Partner
+                        </span>
+                        <span className="block text-[11px] font-medium text-amber-700">
+                          {p.clickCount ?? 0} clicks
+                        </span>
+                      </div>
+                    ) : (
+                      <div>
+                        <span
+                          className={`font-semibold ${
+                            p.totalStock <= 5 ? "text-warn" : "text-ink-900"
+                          }`}
+                        >
+                          {p.totalStock} units
+                        </span>
+                        <span className="block text-[10px] text-ink-400">
+                          {p.variants.length} variant{p.variants.length === 1 ? "" : "s"}
+                        </span>
+                      </div>
+                    )}
                   </td>
                   <td className="p-3.5">
                     <button
@@ -377,13 +472,26 @@ export function AdminProductsView({
                     </button>
                   </td>
                   <td className="p-3.5 text-right">
-                    <button
-                      type="button"
-                      onClick={() => openEditModal(p)}
-                      className="cursor-pointer font-semibold text-brand-600 hover:underline"
-                    >
-                      Edit
-                    </button>
+                    <div className="flex items-center justify-end gap-2.5">
+                      {isAffiliate && p.affiliateUrl && (
+                        <a
+                          href={p.affiliateUrl}
+                          target="_blank"
+                          rel="noopener noreferrer"
+                          className="font-medium text-ink-500 hover:text-amber-700 transition-colors"
+                          title="Open affiliate link in new tab"
+                        >
+                          Test Link ↗
+                        </a>
+                      )}
+                      <button
+                        type="button"
+                        onClick={() => openEditModal(p)}
+                        className="cursor-pointer font-semibold text-brand-600 hover:underline"
+                      >
+                        Edit
+                      </button>
+                    </div>
                   </td>
                 </tr>
               );
@@ -413,6 +521,90 @@ export function AdminProductsView({
             )}
 
             <form onSubmit={handleSaveProduct} className="grid grid-cols-1 sm:grid-cols-2 gap-4 text-xs">
+              {/* Product Model Selector */}
+              <div className="sm:col-span-2 space-y-1.5">
+                <label className="font-semibold text-ink-700">Product Model</label>
+                <div className="grid grid-cols-2 gap-2">
+                  <button
+                    type="button"
+                    onClick={() => setProductType("DIRECT")}
+                    className={`flex items-center justify-center gap-2 rounded-lg border p-2.5 text-xs font-semibold transition-all cursor-pointer ${
+                      productType === "DIRECT"
+                        ? "border-brand-600 bg-brand-50 text-brand-700 shadow-xs"
+                        : "border-border bg-surface text-ink-600 hover:bg-surface-muted"
+                    }`}
+                  >
+                    <span>📦</span> Own Product (Direct Sell)
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => setProductType("AFFILIATE")}
+                    className={`flex items-center justify-center gap-2 rounded-lg border p-2.5 text-xs font-semibold transition-all cursor-pointer ${
+                      productType === "AFFILIATE"
+                        ? "border-amber-500 bg-amber-50 text-amber-800 shadow-xs"
+                        : "border-border bg-surface text-ink-600 hover:bg-surface-muted"
+                    }`}
+                  >
+                    <span>🔗</span> Affiliate (Partner Referral)
+                  </button>
+                </div>
+              </div>
+
+              {/* Affiliate-specific Configuration */}
+              {productType === "AFFILIATE" && (
+                <div className="sm:col-span-2 space-y-3 rounded-xl border border-amber-200 bg-amber-50/60 p-3.5">
+                  <div className="flex items-center justify-between">
+                    <span className="font-bold text-amber-900">Affiliate Referral Settings</span>
+                    <span className="text-[11px] text-amber-700">No warehouse stock required</span>
+                  </div>
+
+                  <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                    <div className="space-y-1">
+                      <label className="font-semibold text-ink-800">Partner Platform</label>
+                      <select
+                        value={affiliatePlatform}
+                        onChange={(e) => handlePlatformChange(e.target.value)}
+                        className="h-9 w-full rounded border border-border bg-surface px-2.5 text-xs text-ink-900 outline-none cursor-pointer"
+                      >
+                        {PLATFORM_PRESETS.map((p) => (
+                          <option key={p.id} value={p.id}>
+                            {p.label}
+                          </option>
+                        ))}
+                      </select>
+                    </div>
+
+                    <div className="space-y-1">
+                      <label className="font-semibold text-ink-800">Button CTA Label</label>
+                      <input
+                        type="text"
+                        value={affiliateButtonText}
+                        onChange={(e) => setAffiliateButtonText(e.target.value)}
+                        placeholder="e.g. Buy on Amazon"
+                        className="h-9 w-full rounded border border-border bg-surface px-2.5 text-xs text-ink-900 outline-none"
+                      />
+                    </div>
+                  </div>
+
+                  <div className="space-y-1">
+                    <label className="font-semibold text-ink-800">
+                      Affiliate Target URL <span className="text-bad">*</span>
+                    </label>
+                    <input
+                      type="url"
+                      value={affiliateUrl}
+                      onChange={(e) => setAffiliateUrl(e.target.value)}
+                      placeholder="https://amzn.to/3example or partner product link..."
+                      required={productType === "AFFILIATE"}
+                      className="h-9 w-full rounded border border-border bg-surface px-2.5 text-xs text-ink-900 outline-none"
+                    />
+                    <p className="text-[10px] text-ink-500">
+                      Include your affiliate referral tag or store ID in this link.
+                    </p>
+                  </div>
+                </div>
+              )}
+
               {/* Product Name */}
               <div className="sm:col-span-2 space-y-1">
                 <label className="font-semibold text-ink-700">Product Title</label>
@@ -508,8 +700,8 @@ export function AdminProductsView({
                 />
               </div>
 
-              {/* Initial Variant (only for new products) */}
-              {!editingProduct && (
+              {/* Initial Variant (only for new direct products) */}
+              {!editingProduct && productType === "DIRECT" && (
                 <div className="sm:col-span-2 grid grid-cols-3 gap-3 border-t border-border pt-3">
                   <div className="space-y-1">
                     <label className="font-semibold text-ink-700">Variant Value</label>

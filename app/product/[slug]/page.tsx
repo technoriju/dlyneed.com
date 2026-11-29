@@ -146,12 +146,19 @@ export default async function ProductDetailPage({ params }: PageProps) {
           {/* Product Info & Buy Column */}
           <div className="grid gap-5">
             <div>
-              <Link
-                href={`/category/${product.category.slug}`}
-                className="inline-block rounded-full bg-brand-100 px-3 py-1 text-xs font-semibold text-brand-700 transition-colors hover:bg-[#e2ebd0]"
-              >
-                {product.category.name}
-              </Link>
+              <div className="flex flex-wrap items-center gap-2">
+                <Link
+                  href={`/category/${product.category.slug}`}
+                  className="inline-block rounded-full bg-brand-100 px-3 py-1 text-xs font-semibold text-brand-700 transition-colors hover:bg-[#e2ebd0]"
+                >
+                  {product.category.name}
+                </Link>
+                {product.productType === "AFFILIATE" && (
+                  <span className="inline-block rounded-full bg-amber-100 px-3 py-1 text-xs font-semibold text-amber-800 border border-amber-200">
+                    🔗 {product.affiliatePlatform || "Partner"} Deal
+                  </span>
+                )}
+              </div>
               <h1
                 id="pdp-h"
                 className="mt-2 text-[clamp(24px,3.2vw,32px)] font-semibold leading-tight text-ink-900"
@@ -168,7 +175,13 @@ export default async function ProductDetailPage({ params }: PageProps) {
               <b className="font-bold text-ink-900">{product.ratingAvg}</b>
               <span>({product.ratingCount} ratings)</span>
               <span aria-hidden="true">·</span>
-              <span className="text-xs font-semibold text-ok">In stock</span>
+              {product.productType === "AFFILIATE" ? (
+                <span className="text-xs font-semibold text-amber-800">
+                  Available on {product.affiliatePlatform || "Partner Store"}
+                </span>
+              ) : (
+                <span className="text-xs font-semibold text-ok">In stock</span>
+              )}
             </div>
 
             {/* Price Block */}

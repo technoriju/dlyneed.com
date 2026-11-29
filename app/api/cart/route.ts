@@ -112,6 +112,13 @@ export async function POST(req: NextRequest) {
       return NextResponse.json({ error: "Product variant not available" }, { status: 404 });
     }
 
+    if (variant.product.productType === "AFFILIATE") {
+      return NextResponse.json(
+        { error: "Affiliate products are purchased directly from partner websites" },
+        { status: 400 }
+      );
+    }
+
     if (user) {
       const existing = await db.cartItem.findUnique({
         where: {

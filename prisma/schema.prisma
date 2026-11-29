@@ -44,27 +44,48 @@ model Category {
 }
 
 model Product {
-  id           String         @id @default(cuid())
-  slug         String         @unique
-  name         String
-  description  String         @db.Text
-  highlights   Json // string[]
-  specs        Json // [{label, value}]
-  categoryId   String
-  category     Category       @relation(fields: [categoryId], references: [id])
-  images       Json // string[]
-  pricePaise   Int
-  mrpPaise     Int
-  ratingAvg    Float          @default(0)
-  ratingCount  Int            @default(0)
-  optionName   String? // "Size", "Colour"…
-  isBestSeller Boolean        @default(false) // home page "Best sellers"
-  variants     Variant[]
-  wishlistedBy WishlistItem[]
-  isActive     Boolean        @default(true)
-  createdAt    DateTime       @default(now())
+  id                  String         @id @default(cuid())
+  slug                String         @unique
+  name                String
+  description         String         @db.Text
+  highlights          Json // string[]
+  specs               Json // [{label, value}]
+  categoryId          String
+  category            Category       @relation(fields: [categoryId], references: [id])
+  images              Json // string[]
+  pricePaise          Int
+  mrpPaise            Int
+  ratingAvg           Float          @default(0)
+  ratingCount         Int            @default(0)
+  optionName          String? // "Size", "Colour"…
+  isBestSeller        Boolean        @default(false) // home page "Best sellers"
+  variants            Variant[]
+  wishlistedBy        WishlistItem[]
+  isActive            Boolean        @default(true)
+  productType         ProductType    @default(DIRECT)
+  affiliateUrl        String?        @db.Text
+  affiliatePlatform   String?
+  affiliateButtonText String?
+  clicks              AffiliateClick[]
+  createdAt           DateTime       @default(now())
 
   @@index([categoryId])
+  @@index([productType])
+}
+
+enum ProductType {
+  DIRECT
+  AFFILIATE
+}
+
+model AffiliateClick {
+  id        String   @id @default(cuid())
+  productId String
+  product   Product  @relation(fields: [productId], references: [id], onDelete: Cascade)
+  referrer  String?
+  createdAt DateTime @default(now())
+
+  @@index([productId])
 }
 
 model Variant {

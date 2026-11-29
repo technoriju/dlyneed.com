@@ -49,9 +49,15 @@ export function ProductCard({ product: p }: { product: CardProduct }) {
             className="object-cover transition-transform duration-300 group-hover:scale-[1.04]"
           />
         </Link>
-        <span className="absolute top-2.5 left-2.5 rounded-sm bg-brand-600 px-2 py-[5px] text-[11px] leading-none font-bold text-white">
-          -{offPct(p.pricePaise, p.mrpPaise)}%
-        </span>
+        {p.productType === "AFFILIATE" ? (
+          <span className="absolute top-2.5 left-2.5 rounded-sm bg-amber-600 px-2 py-[5px] text-[11px] leading-none font-bold text-white shadow-xs">
+            {p.affiliatePlatform || "Partner"} Deal
+          </span>
+        ) : (
+          <span className="absolute top-2.5 left-2.5 rounded-sm bg-brand-600 px-2 py-[5px] text-[11px] leading-none font-bold text-white">
+            -{offPct(p.pricePaise, p.mrpPaise)}%
+          </span>
+        )}
         <button
           type="button"
           aria-pressed={isWishlisted}
@@ -85,21 +91,31 @@ export function ProductCard({ product: p }: { product: CardProduct }) {
             {inr(p.mrpPaise)}
           </s>
         </div>
-        <button
-          type="button"
-          onClick={handleAddToCart}
-          className={`${btnPrimary} mt-auto h-[38px] w-full text-xs sm:text-[13px] active:scale-[0.98] transition-transform ${
-            justAdded ? "!bg-ink-900 text-white" : ""
-          }`}
-        >
-          {justAdded ? (
-            <span>✓ Added</span>
-          ) : (
-            <>
-              <CartIcon size={15} /> Add to Cart
-            </>
-          )}
-        </button>
+        {p.productType === "AFFILIATE" ? (
+          <Link
+            href={href}
+            className={`${btnPrimary} mt-auto flex h-[38px] w-full items-center justify-center gap-1.5 !bg-amber-600 hover:!bg-amber-700 text-xs sm:text-[13px] active:scale-[0.98] transition-all`}
+          >
+            <span>View Deal</span>
+            <span aria-hidden="true">→</span>
+          </Link>
+        ) : (
+          <button
+            type="button"
+            onClick={handleAddToCart}
+            className={`${btnPrimary} mt-auto h-[38px] w-full text-xs sm:text-[13px] active:scale-[0.98] transition-transform ${
+              justAdded ? "!bg-ink-900 text-white" : ""
+            }`}
+          >
+            {justAdded ? (
+              <span>✓ Added</span>
+            ) : (
+              <>
+                <CartIcon size={15} /> Add to Cart
+              </>
+            )}
+          </button>
+        )}
       </div>
     </article>
   );

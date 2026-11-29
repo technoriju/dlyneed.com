@@ -111,7 +111,109 @@ export function ProductBuySection({ product }: Props) {
     }
   };
 
+  const isAffiliate = product.productType === "AFFILIATE";
+  const affiliateCtaText =
+    product.affiliateButtonText ||
+    (product.affiliatePlatform ? `Buy on ${product.affiliatePlatform}` : "Buy from Partner");
+  const affiliateRedirectUrl = `/api/affiliate/redirect?productId=${product.id}`;
+
   const isFreeDelivery = product.pricePaise >= 999_00;
+
+  if (isAffiliate) {
+    return (
+      <div className="grid gap-6">
+        {/* Affiliate Buy & Wishlist Actions */}
+        <div id="buy-section-actions" className="grid gap-3">
+          <div className="flex items-center gap-3">
+            <a
+              href={affiliateRedirectUrl}
+              target="_blank"
+              rel="noopener noreferrer nofollow sponsored"
+              className="flex h-12 flex-1 items-center justify-center gap-2 rounded-md bg-amber-600 px-6 text-sm sm:text-base font-bold text-white shadow-md transition-all hover:bg-amber-700 active:scale-[0.98]"
+            >
+              <span>{affiliateCtaText}</span>
+              <span aria-hidden="true" className="text-base font-normal">↗</span>
+            </a>
+
+            {/* Wishlist Button */}
+            <button
+              type="button"
+              aria-pressed={isWishlisted}
+              aria-label={isWishlisted ? "Remove from wishlist" : "Save to wishlist"}
+              onClick={() => toggleWishlist(product.id, product.name)}
+              className={`grid size-12 cursor-pointer place-items-center rounded-md border transition-colors active:scale-95 ${
+                isWishlisted
+                  ? "border-[#c0392b] bg-red-50 text-[#c0392b]"
+                  : "border-border-strong bg-surface text-ink-700 hover:border-brand-500 hover:text-ink-900"
+              }`}
+            >
+              <HeartIcon size={20} filled={isWishlisted} />
+            </button>
+          </div>
+
+          {/* FTC & Affiliate Transparency Disclaimer */}
+          <div className="rounded-md border border-amber-200 bg-amber-50/70 p-3 text-xs text-amber-900">
+            <p className="font-semibold text-amber-950">Affiliate Partner Notice</p>
+            <p className="mt-0.5 text-[11px] leading-relaxed text-amber-800">
+              When you buy through links on our site, we may earn an affiliate commission at no extra cost to you. Product pricing, discounts, and availability are managed by {product.affiliatePlatform || "the partner store"}.
+            </p>
+          </div>
+        </div>
+
+        {/* Sticky Mobile Buy Bar */}
+        <div
+          className={`fixed inset-x-0 bottom-[calc(56px+env(safe-area-inset-bottom,0px))] z-30 border-t border-border bg-surface/95 p-2.5 px-3.5 backdrop-blur-md shadow-[0_-4px_16px_rgba(17,17,17,0.08)] transition-transform duration-300 md:hidden ${
+            showStickyBar ? "translate-y-0" : "translate-y-full pointer-events-none"
+          }`}
+        >
+          <div className="flex items-center justify-between gap-3">
+            <div className="min-w-0">
+              <span className="block truncate text-xs font-semibold text-ink-900">{product.name}</span>
+              <b className="text-sm font-bold text-ink-900">{inr(product.pricePaise)}</b>
+            </div>
+            <a
+              href={affiliateRedirectUrl}
+              target="_blank"
+              rel="noopener noreferrer nofollow sponsored"
+              className="inline-flex h-9 shrink-0 items-center justify-center gap-1 rounded-sm bg-amber-600 px-3.5 text-xs font-semibold text-white transition-colors hover:bg-amber-700 active:scale-95"
+            >
+              <span>{affiliateCtaText}</span>
+              <span aria-hidden="true">↗</span>
+            </a>
+          </div>
+        </div>
+
+        {/* Partner Shipping & Return Info */}
+        <div className="grid divide-y divide-border rounded-md border border-border text-sm">
+          <div className="p-3.5 sm:p-4">
+            <div className="flex items-start gap-3">
+              <TruckIcon size={18} className="mt-0.5 flex-none text-amber-600" />
+              <div>
+                <b className="block font-semibold text-ink-900">
+                  Fulfilled & Shipped by {product.affiliatePlatform || "Partner Platform"}
+                </b>
+                <span className="text-xs text-ink-500">
+                  Direct dispatch with live tracking from {product.affiliatePlatform || "the seller"}.
+                </span>
+              </div>
+            </div>
+          </div>
+
+          <div className="p-3.5 sm:p-4">
+            <div className="flex items-start gap-3">
+              <ReturnIcon size={18} className="mt-0.5 flex-none text-amber-600" />
+              <div>
+                <b className="block font-semibold text-ink-900">Partner Return Guarantee</b>
+                <span className="text-xs text-ink-500">
+                  Covered by {product.affiliatePlatform || "the partner"}&apos;s customer returns and refund policies.
+                </span>
+              </div>
+            </div>
+          </div>
+        </div>
+      </div>
+    );
+  }
 
   return (
     <div className="grid gap-6">

@@ -21,6 +21,10 @@ const updateProductSchema = z.object({
   isActive: z.boolean().optional(),
   highlights: z.array(z.string()).optional(),
   specs: z.array(z.tuple([z.string(), z.string()])).optional(),
+  productType: z.enum(["DIRECT", "AFFILIATE"]).optional(),
+  affiliateUrl: z.string().trim().url().optional().nullable(),
+  affiliatePlatform: z.string().trim().optional().nullable(),
+  affiliateButtonText: z.string().trim().optional().nullable(),
 });
 
 export async function GET(req: NextRequest, { params }: RouteContext) {
@@ -36,6 +40,9 @@ export async function GET(req: NextRequest, { params }: RouteContext) {
       include: {
         category: true,
         variants: true,
+        _count: {
+          select: { clicks: true },
+        },
       },
     });
 

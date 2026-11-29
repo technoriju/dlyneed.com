@@ -24,6 +24,9 @@ async function ProductsContent() {
           select: { id: true, name: true, slug: true },
         },
         variants: true,
+        _count: {
+          select: { clicks: true },
+        },
       },
       orderBy: { createdAt: "desc" },
     }),
@@ -36,6 +39,7 @@ async function ProductsContent() {
   const enriched = products.map((p) => ({
     ...p,
     totalStock: p.variants.reduce((sum, v) => sum + v.stock, 0),
+    clickCount: p._count?.clicks ?? 0,
   }));
 
   return (

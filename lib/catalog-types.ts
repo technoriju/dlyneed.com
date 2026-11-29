@@ -1,3 +1,5 @@
+export type ProductType = "DIRECT" | "AFFILIATE";
+
 export type CardProduct = {
   id?: string;
   slug: string;
@@ -8,6 +10,10 @@ export type CardProduct = {
   ratingAvg: number;
   ratingCount: number;
   defaultVariantId?: string;
+  productType?: ProductType;
+  affiliateUrl?: string | null;
+  affiliatePlatform?: string | null;
+  affiliateButtonText?: string | null;
 };
 
 export type ProductDetail = {
@@ -23,6 +29,10 @@ export type ProductDetail = {
   ratingAvg: number;
   ratingCount: number;
   optionName: string | null;
+  productType: ProductType;
+  affiliateUrl?: string | null;
+  affiliatePlatform?: string | null;
+  affiliateButtonText?: string | null;
   category: {
     id: string;
     slug: string;

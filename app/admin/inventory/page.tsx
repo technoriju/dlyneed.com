@@ -21,6 +21,9 @@ async function InventoryContent() {
   }
 
   const variants = await db.variant.findMany({
+    where: {
+      product: { productType: "DIRECT" },
+    },
     include: {
       product: {
         select: {

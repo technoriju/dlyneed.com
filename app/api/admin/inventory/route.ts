@@ -22,6 +22,7 @@ export async function GET(req: NextRequest) {
 
     const variants = await db.variant.findMany({
       where: {
+        product: { productType: "DIRECT" },
         ...(lowStockOnly ? { stock: { lte: 5 } } : {}),
       },
       include: {
@@ -32,6 +33,7 @@ export async function GET(req: NextRequest) {
             slug: true,
             images: true,
             isActive: true,
+            productType: true,
             category: { select: { name: true } },
           },
         },

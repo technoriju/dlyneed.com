@@ -4,27 +4,59 @@ import { z } from "zod";
 import { getAdminSession } from "@/lib/admin-session";
 import { db } from "@/lib/db";
 
-const createProductSchema = z.object({
-  name: z.string().trim().min(2, "Product name must be at least 2 characters"),
-  slug: z.string().trim().min(2).regex(/^[a-z0-9-]+$/, "Slug must be lowercase alphanumeric with hyphens"),
-  description: z.string().trim().min(5, "Description must be at least 5 characters"),
-  categoryId: z.string().min(1, "Category is required"),
-  images: z.array(z.string()).min(1, "At least one image is required"),
-  pricePaise: z.number().int().positive("Price must be positive"),
-  mrpPaise: z.number().int().positive("MRP must be positive"),
-  optionName: z.string().optional().nullable(),
-  isBestSeller: z.boolean().optional().default(false),
-  isActive: z.boolean().optional().default(true),
-  highlights: z.array(z.string()).optional().default([]),
-  specs: z.array(z.tuple([z.string(), z.string()])).optional().default([]),
-  variants: z.array(
-    z.object({
-      value: z.string().min(1),
-      sku: z.string().min(1),
-      stock: z.number().int().min(0),
-    })
-  ).min(1, "At least one variant/SKU is required"),
-});
+const createProductSchema = z
+  .object({
+    name: z.string().trim().min(2, "Product name must be at least 2 characters"),
+    slug: z.string().trim().min(2).regex(/^[a-z0-9-]+$/, "Slug must be lowercase alphanumeric with hyphens"),
+    description: z.string().trim().min(5, "Description must be at least 5 characters"),
+    categoryId: z.string().min(1, "Category is required"),
+    images: z.array(z.string()).min(1, "At least one image is required"),
+    pricePaise: z.number().int().positive("Price must be positive"),
+    mrpPaise: z.number().int().positive("MRP must be positive"),
+    optionName: z.string().optional().nullable(),
+    isBestSeller: z.boolean().optional().default(false),
+    isActive: z.boolean().optional().default(true),
+    highlights: z.array(z.string()).optional().default([]),
+    specs: z.array(z.tuple([z.string(), z.string()])).optional().default([]),
+    productType: z.enum(["DIRECT", "AFFILIATE"]).default("DIRECT"),
+    affiliateUrl: z.string().trim().url("Valid affiliate URL is required").optional().nullable(),
+    affiliatePlatform: z.string().trim().optional().nullable(),
+    affiliateButtonText: z.string().trim().optional().nullable(),
+    variants: z
+      .array(
+        z.object({
+          value: z.string().min(1),
+          sku: z.string().min(1),
+          stock: z.number().int().min(0),
+        })
+      )
+      .optional()
+      .default([]),
+  })
+  .refine(
+    (data) => {
+      if (data.productType === "AFFILIATE" && !data.affiliateUrl) {
+        return false;
+      }
+      return true;
+    },
+    {
+      message: "Affiliate URL is required for affiliate products",
+      path: ["affiliateUrl"],
+    }
+  )
+  .refine(
+    (data) => {
+      if (data.productType === "DIRECT" && (!data.variants || data.variants.length === 0)) {
+        return false;
+      }
+      return true;
+    },
+    {
+      message: "At least one variant/SKU is required for direct products",
+      path: ["variants"],
+    }
+  );
 
 export async function GET(req: NextRequest) {
   try {
@@ -37,6 +69,7 @@ export async function GET(req: NextRequest) {
     const q = searchParams.get("q")?.toLowerCase();
     const category = searchParams.get("category");
     const status = searchParams.get("status"); // "active" | "inactive" | null
+    const type = searchParams.get("type"); // "direct" | "affiliate" | null
 
     const where: any = {};
     if (category) {
@@ -47,6 +80,11 @@ export async function GET(req: NextRequest) {
     } else if (status === "inactive") {
       where.isActive = false;
     }
+    if (type === "direct") {
+      where.productType = "DIRECT";
+    } else if (type === "affiliate") {
+      where.productType = "AFFILIATE";
+    }
 
     let products = await db.product.findMany({
       where,
@@ -55,6 +93,9 @@ export async function GET(req: NextRequest) {
           select: { id: true, name: true, slug: true },
         },
         variants: true,
+        _count: {
+          select: { clicks: true },
+        },
       },
       orderBy: { createdAt: "desc" },
     });
@@ -73,6 +114,7 @@ export async function GET(req: NextRequest) {
       return {
         ...p,
         totalStock,
+        clickCount: p._count?.clicks ?? 0,
       };
     });
 
@@ -112,6 +154,17 @@ export async function POST(req: NextRequest) {
       );
     }
 
+    const variantsToCreate =
+      data.productType === "AFFILIATE" && (!data.variants || data.variants.length === 0)
+        ? [
+            {
+              value: "Standard",
+              sku: `AFF-${data.slug.slice(0, 30)}-${Date.now().toString().slice(-4)}`,
+              stock: 9999,
+            },
+          ]
+        : data.variants;
+
     const product = await db.product.create({
       data: {
         name: data.name,
@@ -126,8 +179,12 @@ export async function POST(req: NextRequest) {
         isActive: data.isActive,
         highlights: data.highlights,
         specs: data.specs,
+        productType: data.productType,
+        affiliateUrl: data.affiliateUrl || null,
+        affiliatePlatform: data.affiliatePlatform || null,
+        affiliateButtonText: data.affiliateButtonText || null,
         variants: {
-          create: data.variants.map((v) => ({
+          create: variantsToCreate.map((v) => ({
             value: v.value,
             sku: v.sku,
             stock: v.stock,

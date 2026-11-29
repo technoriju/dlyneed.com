@@ -24,6 +24,10 @@ const cardSelect = {
   mrpPaise: true,
   ratingAvg: true,
   ratingCount: true,
+  productType: true,
+  affiliateUrl: true,
+  affiliatePlatform: true,
+  affiliateButtonText: true,
   variants: {
     take: 1,
     select: { id: true },
@@ -92,6 +96,10 @@ export async function getProductBySlug(slug: string): Promise<ProductDetail | nu
     ratingAvg: p.ratingAvg,
     ratingCount: p.ratingCount,
     optionName: p.optionName,
+    productType: p.productType,
+    affiliateUrl: p.affiliateUrl,
+    affiliatePlatform: p.affiliatePlatform,
+    affiliateButtonText: p.affiliateButtonText,
     category: p.category,
     variants: p.variants,
   };
@@ -131,6 +139,10 @@ export async function getAllActiveProducts() {
       mrpPaise: true,
       ratingAvg: true,
       ratingCount: true,
+      productType: true,
+      affiliateUrl: true,
+      affiliatePlatform: true,
+      affiliateButtonText: true,
       createdAt: true,
       categoryId: true,
       category: {
