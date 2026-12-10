@@ -12,6 +12,7 @@ import {
 } from "@/lib/catalog";
 import { inr, offPct } from "@/lib/format";
 import { toJsonLd } from "@/lib/json-ld";
+import { SITE_URL } from "@/lib/site";
 
 type PageProps = {
   params: Promise<{ slug: string }>;
@@ -27,7 +28,7 @@ export async function generateMetadata({ params }: PageProps): Promise<Metadata>
   const product = await getProductBySlug(slug);
   if (!product) return {};
 
-  const title = `${product.name} – ${inr(product.pricePaise)} | ShopMate`;
+  const title = `${product.name} – ${inr(product.pricePaise)}`;
   const description = product.description;
   const image = product.images[0] || "/images/products/backpack.jpg";
 
@@ -74,14 +75,23 @@ export default async function ProductDetailPage({ params }: PageProps) {
           "@type": "Offer",
           price: (product.pricePaise / 100).toFixed(2),
           priceCurrency: "INR",
-          availability: "https://schema.org/InStock",
-          url: `https://shopmate.com/product/${product.slug}`,
+          // Affiliate stock lives on the partner site; direct products use our variants
+          availability:
+            product.productType === "AFFILIATE" || product.variants.some((v) => v.stock > 0)
+              ? "https://schema.org/InStock"
+              : "https://schema.org/OutOfStock",
+          url: `${SITE_URL}/product/${product.slug}`,
         },
-        aggregateRating: {
-          "@type": "AggregateRating",
-          ratingValue: product.ratingAvg,
-          reviewCount: product.ratingCount,
-        },
+        // Google rejects AggregateRating with zero reviews
+        ...(product.ratingCount > 0
+          ? {
+              aggregateRating: {
+                "@type": "AggregateRating",
+                ratingValue: product.ratingAvg,
+                reviewCount: product.ratingCount,
+              },
+            }
+          : {}),
       },
       {
         "@type": "BreadcrumbList",
@@ -90,19 +100,19 @@ export default async function ProductDetailPage({ params }: PageProps) {
             "@type": "ListItem",
             position: 1,
             name: "Home",
-            item: "https://shopmate.com",
+            item: SITE_URL,
           },
           {
             "@type": "ListItem",
             position: 2,
             name: product.category.name,
-            item: `https://shopmate.com/category/${product.category.slug}`,
+            item: `${SITE_URL}/category/${product.category.slug}`,
           },
           {
             "@type": "ListItem",
             position: 3,
             name: product.name,
-            item: `https://shopmate.com/product/${product.slug}`,
+            item: `${SITE_URL}/product/${product.slug}`,
           },
         ],
       },

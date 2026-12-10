@@ -15,7 +15,7 @@ interface PageProps {
 export async function generateMetadata({ params }: PageProps): Promise<Metadata> {
   const { id } = await params;
   return {
-    title: `Order ${id} Confirmed | ShopMate`,
+    title: `Order ${id} Confirmed`,
     description: "Your ShopMate order has been placed successfully.",
     robots: {
       index: false,

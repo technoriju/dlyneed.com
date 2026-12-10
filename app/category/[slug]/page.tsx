@@ -9,6 +9,7 @@ import {
 } from "@/lib/catalog";
 import { categoryNav } from "@/lib/nav";
 import { toJsonLd } from "@/lib/json-ld";
+import { SITE_URL } from "@/lib/site";
 
 type PageProps = {
   params: Promise<{ slug: string }>;
@@ -30,7 +31,7 @@ export async function generateMetadata({ params }: PageProps): Promise<Metadata>
   if (!category) return {};
 
   return {
-    title: `${category.name} | ShopMate`,
+    title: `${category.name}`,
     description: `Shop the best ${category.name.toLowerCase()} products online at ShopMate with fast delivery and great prices.`,
     alternates: {
       canonical: `/category/${slug}`,
@@ -101,13 +102,13 @@ export default async function CategoryPage({ params, searchParams }: PageProps) 
         "@type": "ListItem",
         "position": 1,
         "name": "Home",
-        "item": "https://shopmate.com",
+        "item": SITE_URL,
       },
       {
         "@type": "ListItem",
         "position": 2,
         "name": category.name,
-        "item": `https://shopmate.com/category/${slug}`,
+        "item": `${SITE_URL}/category/${slug}`,
       },
     ],
   };

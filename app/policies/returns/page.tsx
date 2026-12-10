@@ -2,7 +2,7 @@ import type { Metadata } from "next";
 import Link from "next/link";
 
 export const metadata: Metadata = {
-  title: "Cancellation & Return Policy | ShopMate",
+  title: "Cancellation & Return Policy",
   description: "ShopMate 30-day return policy, order cancellation rules, pickup process, and Razorpay refund timelines.",
   alternates: {
     canonical: "/policies/returns",

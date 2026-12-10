@@ -2,7 +2,7 @@ import type { Metadata } from "next";
 import { HeadsetIcon } from "@/components/layout/icons";
 
 export const metadata: Metadata = {
-  title: "Contact Us | ShopMate",
+  title: "Contact Us",
   description: "Get in touch with ShopMate customer support. We are available every day from 9 AM to 9 PM IST.",
   alternates: {
     canonical: "/contact",

@@ -9,6 +9,7 @@ import { ProductCard } from "@/components/product/ProductCard";
 import { btnPrimary, btnSecondary, linkArrow } from "@/components/ui/button";
 import { getBestSellers, getCategories } from "@/lib/catalog";
 import { toJsonLd } from "@/lib/json-ld";
+import { SITE_URL } from "@/lib/site";
 
 export const metadata: Metadata = {
   title: "ShopMate – Quality Products, Best Prices in India",
@@ -44,10 +45,10 @@ export default async function Home() {
     "@graph": [
       {
         "@type": "Organization",
-        "@id": "https://shopmate.com/#organization",
+        "@id": `${SITE_URL}/#organization`,
         name: "ShopMate",
-        url: "https://shopmate.com",
-        logo: "https://shopmate.com/logo.svg",
+        url: SITE_URL,
+        logo: `${SITE_URL}/logo.svg`,
         contactPoint: {
           "@type": "ContactPoint",
           telephone: "+91-1800-000-0000",
@@ -58,17 +59,17 @@ export default async function Home() {
       },
       {
         "@type": "WebSite",
-        "@id": "https://shopmate.com/#website",
-        url: "https://shopmate.com",
+        "@id": `${SITE_URL}/#website`,
+        url: SITE_URL,
         name: "ShopMate",
         publisher: {
-          "@id": "https://shopmate.com/#organization",
+          "@id": `${SITE_URL}/#organization`,
         },
         potentialAction: {
           "@type": "SearchAction",
           target: {
             "@type": "EntryPoint",
-            urlTemplate: "https://shopmate.com/shop?q={search_term_string}",
+            urlTemplate: `${SITE_URL}/shop?q={search_term_string}`,
           },
           "query-input": "required name=search_term_string",
         },

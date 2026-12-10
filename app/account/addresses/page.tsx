@@ -7,7 +7,7 @@ import { db } from "@/lib/db";
 import { getSessionUser } from "@/lib/session";
 
 export const metadata: Metadata = {
-  title: "Addresses | ShopMate",
+  title: "Addresses",
   description: "Manage your saved delivery addresses on ShopMate.",
   robots: {
     index: false,

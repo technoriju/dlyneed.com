@@ -13,7 +13,7 @@ interface PageProps {
 export async function generateMetadata({ params }: PageProps): Promise<Metadata> {
   const { id } = await params;
   return {
-    title: `Order ${id} | ShopMate`,
+    title: `Order ${id}`,
     description: `Track and view details for order ${id}.`,
     robots: {
       index: false,

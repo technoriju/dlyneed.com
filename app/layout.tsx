@@ -6,6 +6,7 @@ import { BottomNav } from "@/components/layout/BottomNav";
 import { Footer } from "@/components/layout/Footer";
 import { Header } from "@/components/layout/Header";
 import { ToastProvider } from "@/components/ui/Toast";
+import { SITE_URL } from "@/lib/site";
 import "./globals.css";
 
 const jakarta = Plus_Jakarta_Sans({
@@ -24,7 +25,7 @@ export const viewport: Viewport = {
 };
 
 export const metadata: Metadata = {
-  metadataBase: new URL(process.env.NEXT_PUBLIC_SITE_URL || "https://shopmate.com"),
+  metadataBase: new URL(SITE_URL),
   title: { default: "ShopMate – Quality Products, Best Prices in India", template: "%s | ShopMate" },
   description: "Shop quality electronics, fashion, home essentials, beauty, and sports at ShopMate with fast India delivery.",
   alternates: {
@@ -36,7 +37,7 @@ export const metadata: Metadata = {
   openGraph: {
     title: "ShopMate – Quality Products, Best Prices in India",
     description: "Shop quality electronics, fashion, home essentials, beauty, and sports at ShopMate with fast India delivery.",
-    url: "https://shopmate.com",
+    url: SITE_URL,
     siteName: "ShopMate",
     locale: "en_IN",
     type: "website",

@@ -4,7 +4,7 @@ import { btnPrimary } from "@/components/ui/button";
 import { toJsonLd } from "@/lib/json-ld";
 
 export const metadata: Metadata = {
-  title: "Help & FAQs | ShopMate",
+  title: "Help & FAQs",
   description: "Find answers about orders, delivery speeds, payment methods, returns and cancellations on ShopMate.",
   alternates: {
     canonical: "/help",

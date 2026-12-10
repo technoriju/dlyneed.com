@@ -7,7 +7,7 @@ import { getAdminSession } from "@/lib/admin-session";
 import { db } from "@/lib/db";
 
 export const metadata: Metadata = {
-  title: "Products Management | ShopMate Admin",
+  title: "Products Management – Admin",
   robots: { index: false, follow: false },
 };
 

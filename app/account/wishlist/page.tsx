@@ -5,7 +5,7 @@ import { WishlistView } from "@/components/wishlist/WishlistView";
 import { getSessionUser } from "@/lib/session";
 
 export const metadata: Metadata = {
-  title: "My Wishlist | ShopMate",
+  title: "My Wishlist",
   description: "View and manage your saved products on ShopMate.",
   robots: {
     index: false,

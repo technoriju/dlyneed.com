@@ -3,6 +3,7 @@ import { Suspense } from "react";
 import { ShopView } from "@/components/shop/ShopView";
 import { getCategoriesWithCounts, getFilteredProducts } from "@/lib/catalog";
 import { toJsonLd } from "@/lib/json-ld";
+import { SITE_URL } from "@/lib/site";
 
 type PageProps = {
   searchParams: Promise<{ [key: string]: string | string[] | undefined }>;
@@ -24,7 +25,7 @@ function parseCategories(val: string | string[] | undefined): string[] {
 }
 
 export const metadata: Metadata = {
-  title: "Deals – Up to 50% Off | ShopMate",
+  title: "Deals – Up to 50% Off",
   description:
     "Limited time offers on selected items with 35% off or more. Extra ₹200 off orders over ₹1,999 with code SAVE200.",
   alternates: {
@@ -88,13 +89,13 @@ export default function DealsPage({ searchParams }: PageProps) {
         "@type": "ListItem",
         "position": 1,
         "name": "Home",
-        "item": "https://shopmate.com",
+        "item": SITE_URL,
       },
       {
         "@type": "ListItem",
         "position": 2,
         "name": "Deals",
-        "item": "https://shopmate.com/deals",
+        "item": `${SITE_URL}/deals`,
       },
     ],
   };

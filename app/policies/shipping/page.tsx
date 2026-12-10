@@ -2,7 +2,7 @@ import type { Metadata } from "next";
 import Link from "next/link";
 
 export const metadata: Metadata = {
-  title: "Shipping Policy | ShopMate",
+  title: "Shipping Policy",
   description: "Learn about ShopMate shipping rates, delivery timelines across India, courier partners, and tracking.",
   alternates: {
     canonical: "/policies/shipping",

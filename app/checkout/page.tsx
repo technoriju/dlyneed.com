@@ -2,7 +2,7 @@ import { Metadata } from "next";
 import { CheckoutView } from "@/components/checkout/CheckoutView";
 
 export const metadata: Metadata = {
-  title: "Checkout | ShopMate",
+  title: "Checkout",
   description: "Complete your ShopMate order securely.",
   robots: {
     index: false,

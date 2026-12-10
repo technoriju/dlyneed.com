@@ -1,7 +1,7 @@
 import type { Metadata } from "next";
 
 export const metadata: Metadata = {
-  title: "Privacy Policy | ShopMate",
+  title: "Privacy Policy",
   description: "ShopMate Privacy Policy compliant with India's Digital Personal Data Protection (DPDP) Act 2023.",
   alternates: {
     canonical: "/policies/privacy",

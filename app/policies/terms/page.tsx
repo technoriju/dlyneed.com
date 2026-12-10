@@ -1,7 +1,7 @@
 import type { Metadata } from "next";
 
 export const metadata: Metadata = {
-  title: "Terms of Service | ShopMate",
+  title: "Terms of Service",
   description: "Terms and Conditions governing the use of ShopMate ecommerce platform in India.",
   alternates: {
     canonical: "/policies/terms",

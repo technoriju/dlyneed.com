@@ -3,6 +3,7 @@ import { Suspense } from "react";
 import { ShopView } from "@/components/shop/ShopView";
 import { getCategoriesWithCounts, getFilteredProducts } from "@/lib/catalog";
 import { toJsonLd } from "@/lib/json-ld";
+import { SITE_URL } from "@/lib/site";
 
 type PageProps = {
   searchParams: Promise<{ [key: string]: string | string[] | undefined }>;
@@ -47,7 +48,7 @@ export async function generateMetadata({ searchParams }: PageProps): Promise<Met
     selectedCategories.length > 1;
 
   return {
-    title: `${title} | ShopMate`,
+    title: `${title}`,
     description: `Browse our curated collection of ${title.toLowerCase()} at ShopMate.`,
     alternates: {
       canonical: "/shop",
@@ -98,13 +99,13 @@ async function ShopContent({
         "@type": "ListItem",
         "position": 1,
         "name": "Home",
-        "item": "https://shopmate.com",
+        "item": SITE_URL,
       },
       {
         "@type": "ListItem",
         "position": 2,
         "name": title,
-        "item": "https://shopmate.com/shop",
+        "item": `${SITE_URL}/shop`,
       },
     ],
   };
