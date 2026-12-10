@@ -4,6 +4,7 @@ import Link from "next/link";
 import React, { useState } from "react";
 import { StatusPill } from "@/components/account/StatusPill";
 import { inr } from "@/lib/format";
+import { hasFailedRefund } from "@/lib/order-types";
 
 export interface AdminRefundOrder {
   id: string;
@@ -45,9 +46,13 @@ export function AdminRefundsView({ initialOrders }: AdminRefundsViewProps) {
     setTimeout(() => setNotification(null), 4000);
   };
 
-  const pendingOrders = orders.filter(
-    (o) => o.status === "RETURN_REQUESTED" || (o.status === "CANCELLED" && o.paymentMethod !== "cod")
-  );
+  // Cancelled orders are refunded automatically; only ones whose refund failed need action
+  const needsRefund = (o: AdminRefundOrder) =>
+    o.status === "RETURN_REQUESTED" ||
+    o.status === "RETURNED" ||
+    (o.status === "CANCELLED" && hasFailedRefund(o.events));
+
+  const pendingOrders = orders.filter(needsRefund);
   const refundedOrders = orders.filter((o) => o.status === "REFUNDED");
 
   const pendingAmountPaise = pendingOrders.reduce((sum, o) => sum + o.totalPaise, 0);
@@ -55,9 +60,7 @@ export function AdminRefundsView({ initialOrders }: AdminRefundsViewProps) {
 
   const displayed = orders.filter((o) => {
     if (tab === "pending") {
-      if (o.status !== "RETURN_REQUESTED" && !(o.status === "CANCELLED" && o.paymentMethod !== "cod")) {
-        return false;
-      }
+      if (!needsRefund(o)) return false;
     } else if (tab === "refunded") {
       if (o.status !== "REFUNDED") return false;
     }
@@ -89,7 +92,11 @@ export function AdminRefundsView({ initialOrders }: AdminRefundsViewProps) {
       if (!res.ok) throw new Error(data.error || "Failed to process refund");
 
       setOrders((prev) =>
-        prev.map((o) => (o.id === order.id ? { ...o, status: "REFUNDED" } : o))
+        prev.map((o) =>
+          o.id === order.id
+            ? { ...o, status: data.order.status, events: [...data.order.events].reverse() }
+            : o
+        )
       );
       notify("success", `Refund processed: ${data.refundId}`);
     } catch (err) {
@@ -100,7 +107,7 @@ export function AdminRefundsView({ initialOrders }: AdminRefundsViewProps) {
   };
 
   return (
-    <div className="flex-1 p-4 sm:p-8 space-y-6">
+    <div className="space-y-6">
       {/* Top Notification */}
       {notification && (
         <div
@@ -126,7 +133,7 @@ export function AdminRefundsView({ initialOrders }: AdminRefundsViewProps) {
         </div>
 
         {/* Metrics Cards */}
-        <div className="flex items-center gap-3">
+        <div className="flex flex-wrap items-center gap-3">
           <div className="rounded-xl border border-amber-200 bg-amber-50/60 px-4 py-2 text-center">
             <span className="block text-[11px] font-semibold uppercase tracking-wider text-amber-800">
               Pending Actions
@@ -147,7 +154,7 @@ export function AdminRefundsView({ initialOrders }: AdminRefundsViewProps) {
       </div>
 
       {/* Filter Tabs */}
-      <div className="flex items-center gap-2 border-b border-border pb-2">
+      <div className="flex items-center gap-2 overflow-x-auto border-b border-border pb-2">
         <button
           type="button"
           onClick={() => setTab("pending")}
@@ -222,6 +229,7 @@ export function AdminRefundsView({ initialOrders }: AdminRefundsViewProps) {
                   const latestEvent = order.events?.[0];
                   const isProcessing = processingId === order.id;
                   const isRefunded = order.status === "REFUNDED";
+                  const canRefund = needsRefund(order);
 
                   return (
                     <tr
@@ -241,6 +249,7 @@ export function AdminRefundsView({ initialOrders }: AdminRefundsViewProps) {
                             day: "numeric",
                             month: "short",
                             year: "numeric",
+                            timeZone: "Asia/Kolkata",
                           })}
                         </div>
                       </td>
@@ -295,7 +304,7 @@ export function AdminRefundsView({ initialOrders }: AdminRefundsViewProps) {
                             <span>✓</span>
                             <span>Completed</span>
                           </span>
-                        ) : (
+                        ) : canRefund ? (
                           <button
                             type="button"
                             disabled={isProcessing}
@@ -304,6 +313,12 @@ export function AdminRefundsView({ initialOrders }: AdminRefundsViewProps) {
                           >
                             <span>💸 Process Refund</span>
                           </button>
+                        ) : (
+                          <span className="text-xs text-ink-500">
+                            {order.status === "CANCELLED" && order.razorpayPaymentId
+                              ? "Auto-refunded on cancel"
+                              : "No action needed"}
+                          </span>
                         )}
                       </td>
                     </tr>

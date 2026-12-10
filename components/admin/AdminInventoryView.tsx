@@ -115,7 +115,7 @@ export function AdminInventoryView({ initialVariants }: AdminInventoryViewProps)
   };
 
   return (
-    <div className="flex-1 p-4 sm:p-8 space-y-6">
+    <div className="space-y-6">
       {/* Top Banner Alert */}
       {notification && (
         <div
@@ -237,7 +237,7 @@ export function AdminInventoryView({ initialVariants }: AdminInventoryViewProps)
                           </div>
                           <div>
                             <Link
-                              href={`/products/${v.product.slug}`}
+                              href={`/product/${v.product.slug}`}
                               target="_blank"
                               className="font-medium text-ink-900 hover:text-brand-600 transition-colors"
                             >
@@ -338,6 +338,7 @@ export function AdminInventoryView({ initialVariants }: AdminInventoryViewProps)
                           <input
                             type="number"
                             min="0"
+                            aria-label={`Stock for ${v.sku}`}
                             value={directValue}
                             onChange={(e) =>
                               setEditStockMap({

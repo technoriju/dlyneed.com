@@ -47,13 +47,17 @@ interface AdminOrdersViewProps {
 
 const STATUS_FILTERS = [
   { key: "all", label: "All Orders" },
+  { key: "PENDING_PAYMENT", label: "Awaiting Payment" },
   { key: "CONFIRMED", label: "Confirmed" },
   { key: "PACKED", label: "Packed" },
   { key: "SHIPPED", label: "Shipped" },
+  { key: "OUT_FOR_DELIVERY", label: "Out for Delivery" },
   { key: "DELIVERED", label: "Delivered" },
   { key: "CANCELLED", label: "Cancelled" },
   { key: "RETURN_REQUESTED", label: "Return Requested" },
+  { key: "RETURNED", label: "Returned" },
   { key: "REFUNDED", label: "Refunded" },
+  { key: "PAYMENT_FAILED", label: "Payment Failed" },
 ];
 
 export function AdminOrdersView({ initialOrders }: AdminOrdersViewProps) {
@@ -79,7 +83,7 @@ export function AdminOrdersView({ initialOrders }: AdminOrdersViewProps) {
   });
 
   return (
-    <div className="flex-1 p-4 sm:p-8 space-y-6">
+    <div className="space-y-6">
       {/* Header */}
       <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-4">
         <div>
@@ -134,7 +138,8 @@ export function AdminOrdersView({ initialOrders }: AdminOrdersViewProps) {
       <div className="relative">
         <span className="absolute left-3 top-2.5 text-ink-400">🔍</span>
         <input
-          type="text"
+          type="search"
+          aria-label="Search orders"
           placeholder="Search by Order # (e.g. SM10440), customer name, phone, city, or AWB tracking..."
           value={search}
           onChange={(e) => setSearch(e.target.value)}
@@ -174,6 +179,7 @@ export function AdminOrdersView({ initialOrders }: AdminOrdersViewProps) {
                       year: "numeric",
                       hour: "2-digit",
                       minute: "2-digit",
+                      timeZone: "Asia/Kolkata",
                     }
                   );
                   const totalItemsQty = order.items.reduce(

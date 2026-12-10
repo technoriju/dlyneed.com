@@ -95,6 +95,23 @@ describe("Phone-OTP Authentication (Step 7)", () => {
     });
   });
 
+  describe("Legacy accounts stored without +91", () => {
+    it("are found on login and migrated to E.164, keeping the same account", async () => {
+      const raw = "9666655555";
+      await db.user.deleteMany({ where: { phone: { in: [raw, `+91${raw}`] } } });
+      const legacy = await db.user.create({ data: { phone: raw, name: "Legacy Buyer" } });
+
+      const sendRes = await sendOtp(raw);
+      const verifyRes = await verifyOtp(raw, sendRes.devOtp!);
+      expect(verifyRes.success).toBe(true);
+      expect(verifyRes.isNew).toBe(false);
+      expect(verifyRes.user?.id).toBe(legacy.id);
+      expect(verifyRes.user?.phone).toBe(`+91${raw}`);
+
+      await db.user.delete({ where: { id: legacy.id } });
+    });
+  });
+
   describe("Auth API Routes End-to-End", () => {
     const apiPhone = "9777766666";
     const normalizedPhone = "+919777766666";

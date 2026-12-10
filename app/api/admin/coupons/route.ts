@@ -2,6 +2,18 @@ import { NextRequest, NextResponse } from "next/server";
 import { z } from "zod";
 import { getAdminSession } from "@/lib/admin-session";
 import { db } from "@/lib/db";
+import { Prisma } from "@/lib/generated/prisma/client";
+
+const expiresAtSchema = z
+  .string()
+  .refine((v) => !Number.isNaN(Date.parse(v)), "Invalid expiry date")
+  .optional()
+  .nullable();
+
+const PERCENT_TOO_HIGH = "A percentage discount cannot exceed 100%";
+
+const isNotFound = (err: unknown) =>
+  err instanceof Prisma.PrismaClientKnownRequestError && err.code === "P2025";
 
 const createCouponSchema = z.object({
   code: z
@@ -15,8 +27,11 @@ const createCouponSchema = z.object({
   maxDiscountPaise: z.number().int().positive().optional().nullable(),
   minOrderPaise: z.number().int().min(0).optional().default(0),
   isActive: z.boolean().optional().default(true),
-  expiresAt: z.string().optional().nullable(),
+  expiresAt: expiresAtSchema,
   perUserLimit: z.number().int().positive().optional().default(1),
+}).refine((d) => d.type !== "percent" || d.value <= 100, {
+  message: PERCENT_TOO_HIGH,
+  path: ["value"],
 });
 
 const patchCouponSchema = z.object({
@@ -26,7 +41,7 @@ const patchCouponSchema = z.object({
   maxDiscountPaise: z.number().int().positive().optional().nullable(),
   minOrderPaise: z.number().int().min(0).optional(),
   isActive: z.boolean().optional(),
-  expiresAt: z.string().optional().nullable(),
+  expiresAt: expiresAtSchema,
   perUserLimit: z.number().int().positive().optional(),
 });
 
@@ -114,6 +129,16 @@ export async function PATCH(req: NextRequest) {
 
     const { code, expiresAt, ...rest } = parsed.data;
 
+    if (rest.type !== undefined || rest.value !== undefined) {
+      const current = await db.coupon.findUnique({ where: { code } });
+      if (!current) {
+        return NextResponse.json({ error: "Coupon not found" }, { status: 404 });
+      }
+      if ((rest.type ?? current.type) === "percent" && (rest.value ?? current.value) > 100) {
+        return NextResponse.json({ error: PERCENT_TOO_HIGH }, { status: 400 });
+      }
+    }
+
     const coupon = await db.coupon.update({
       where: { code },
       data: {
@@ -126,6 +151,9 @@ export async function PATCH(req: NextRequest) {
 
     return NextResponse.json({ success: true, coupon });
   } catch (err) {
+    if (isNotFound(err)) {
+      return NextResponse.json({ error: "Coupon not found" }, { status: 404 });
+    }
     console.error("PATCH /api/admin/coupons error:", err);
     return NextResponse.json({ error: "Failed to update coupon" }, { status: 500 });
   }
@@ -148,6 +176,9 @@ export async function DELETE(req: NextRequest) {
 
     return NextResponse.json({ success: true });
   } catch (err) {
+    if (isNotFound(err)) {
+      return NextResponse.json({ error: "Coupon not found" }, { status: 404 });
+    }
     console.error("DELETE /api/admin/coupons error:", err);
     return NextResponse.json({ error: "Failed to delete coupon" }, { status: 500 });
   }

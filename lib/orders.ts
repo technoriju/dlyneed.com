@@ -1,6 +1,7 @@
 import "server-only";
 import { db } from "@/lib/db";
 import type { OrderStatus, Prisma } from "@/lib/generated/prisma/client";
+import { REFUND_FAILED_NOTE } from "@/lib/order-types";
 import { createRazorpayRefund } from "@/lib/razorpay";
 
 type Tx = Prisma.TransactionClient;
@@ -111,12 +112,15 @@ export const STOCK_HELD_STATUSES: OrderStatus[] = [
   "RETURNED",
 ];
 
-/** Prefix of the event note written when an automatic refund fails. */
-export const REFUND_FAILED_NOTE = "Refund failed";
-
 export const orderWithTimeline = {
   items: true,
   events: { orderBy: { at: "asc" } },
+} satisfies Prisma.OrderInclude;
+
+/** Order shape the admin order screen renders (timeline plus customer). */
+export const adminOrderInclude = {
+  ...orderWithTimeline,
+  user: { select: { id: true, name: true, phone: true, email: true } },
 } satisfies Prisma.OrderInclude;
 
 /**

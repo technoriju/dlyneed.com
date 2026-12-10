@@ -4,7 +4,9 @@ import Image from "next/image";
 import Link from "next/link";
 import React, { useState } from "react";
 import { btnPrimary, btnSecondary } from "@/components/ui/button";
+import { useToast } from "@/components/ui/Toast";
 import { inr } from "@/lib/format";
+import { useEscapeKey } from "./useEscapeKey";
 
 export interface AdminProduct {
   id: string;
@@ -80,6 +82,8 @@ export function AdminProductsView({
 
   const [saving, setSaving] = useState(false);
   const [formError, setFormError] = useState<string | null>(null);
+  const { showToast } = useToast();
+  useEscapeKey(isModalOpen && !saving, () => setIsModalOpen(false));
 
   const filtered = products.filter((p) => {
     if (selectedCat !== "all" && p.category.slug !== selectedCat) return false;
@@ -174,6 +178,10 @@ export function AdminProductsView({
       setFormError("Enter a valid MRP in rupees");
       return;
     }
+    if (mrpNum < priceNum) {
+      setFormError("MRP cannot be lower than the selling price");
+      return;
+    }
 
     if (productType === "AFFILIATE") {
       const trimmedUrl = affiliateUrl.trim();
@@ -190,6 +198,10 @@ export function AdminProductsView({
     setSaving(true);
     try {
       if (editingProduct) {
+        // The form edits only the main image; keep the rest of the gallery
+        const existingImages = (
+          Array.isArray(editingProduct.images) ? editingProduct.images : []
+        ) as string[];
         // PATCH
         const res = await fetch(`/api/admin/products/${editingProduct.id}`, {
           method: "PATCH",
@@ -198,7 +210,7 @@ export function AdminProductsView({
             name: name.trim(),
             description: description.trim(),
             categoryId,
-            images: [imageUrl.trim()],
+            images: [imageUrl.trim(), ...existingImages.slice(1)],
             pricePaise: priceNum,
             mrpPaise: mrpNum,
             isBestSeller,
@@ -291,15 +303,18 @@ export function AdminProductsView({
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({ isActive: !p.isActive }),
       });
-      if (res.ok) {
-        setProducts((prev) =>
-          prev.map((item) =>
-            item.id === p.id ? { ...item, isActive: !item.isActive } : item
-          )
-        );
+      if (!res.ok) {
+        const data = await res.json().catch(() => ({}));
+        showToast(data.error || "Failed to update product status");
+        return;
       }
+      setProducts((prev) =>
+        prev.map((item) =>
+          item.id === p.id ? { ...item, isActive: !item.isActive } : item
+        )
+      );
     } catch {
-      // Ignored
+      showToast("Network error. Please try again.");
     }
   };
 
@@ -462,6 +477,7 @@ export function AdminProductsView({
                     <button
                       type="button"
                       onClick={() => handleToggleActive(p)}
+                      title={p.isActive ? "Click to move to draft" : "Click to activate"}
                       className={`cursor-pointer rounded-full px-2.5 py-0.5 text-[10px] font-bold uppercase tracking-wider transition-colors ${
                         p.isActive
                           ? "bg-ok/15 text-ok hover:bg-ok/25"
@@ -509,8 +525,13 @@ export function AdminProductsView({
       {/* Modal for Add / Edit */}
       {isModalOpen && (
         <div className="fixed inset-0 z-100 flex items-center justify-center bg-ink-900/40 p-4 overflow-y-auto">
-          <div className="my-8 w-full max-w-xl rounded-2xl border border-border bg-surface p-6 shadow-xl animate-scale-up">
-            <h2 className="text-lg font-bold text-ink-900 mb-4">
+          <div
+            role="dialog"
+            aria-modal="true"
+            aria-labelledby="product-modal-title"
+            className="my-8 w-full max-w-xl rounded-2xl border border-border bg-surface p-6 shadow-xl animate-scale-up"
+          >
+            <h2 id="product-modal-title" className="text-lg font-bold text-ink-900 mb-4">
               {editingProduct ? `Edit "${editingProduct.name}"` : "Add New Product"}
             </h2>
 
@@ -653,6 +674,8 @@ export function AdminProductsView({
                 <label className="font-semibold text-ink-700">Selling Price (₹)</label>
                 <input
                   type="number"
+                  min="0.01"
+                  step="0.01"
                   value={priceInr}
                   onChange={(e) => setPriceInr(e.target.value)}
                   required
@@ -666,6 +689,8 @@ export function AdminProductsView({
                 <label className="font-semibold text-ink-700">MRP (₹)</label>
                 <input
                   type="number"
+                  min="0.01"
+                  step="0.01"
                   value={mrpInr}
                   onChange={(e) => setMrpInr(e.target.value)}
                   required

@@ -2,7 +2,8 @@ import { NextRequest, NextResponse } from "next/server";
 import { getAdminSession } from "@/lib/admin-session";
 import { db } from "@/lib/db";
 import type { OrderStatus } from "@/lib/generated/prisma/client";
-import { clampNote, orderWithTimeline, REFUND_FAILED_NOTE } from "@/lib/orders";
+import { hasFailedRefund } from "@/lib/order-types";
+import { adminOrderInclude, clampNote, STOCK_HELD_STATUSES } from "@/lib/orders";
 import { createRazorpayRefund } from "@/lib/razorpay";
 
 const REFUNDABLE_STATUSES: OrderStatus[] = ["DELIVERED", "RETURN_REQUESTED", "RETURNED"];
@@ -29,9 +30,7 @@ export async function POST(req: NextRequest, { params }: RouteContext) {
     }
 
     // Cancelled orders are refunded automatically on cancel; only retry ones whose refund failed.
-    const cancelledWithFailedRefund =
-      order.status === "CANCELLED" &&
-      order.events.some((e) => e.note?.startsWith(REFUND_FAILED_NOTE));
+    const cancelledWithFailedRefund = order.status === "CANCELLED" && hasFailedRefund(order.events);
     if (!REFUNDABLE_STATUSES.includes(order.status) && !cancelledWithFailedRefund) {
       return NextResponse.json(
         {
@@ -86,8 +85,8 @@ export async function POST(req: NextRequest, { params }: RouteContext) {
     }
 
     const updated = await db.$transaction(async (tx) => {
-      // If order was in RETURN_REQUESTED or DELIVERED, restock items
-      if (order.status === "RETURN_REQUESTED" || order.status === "DELIVERED") {
+      // Restock unless the stock was already restored (a cancelled order is restocked on cancel)
+      if (STOCK_HELD_STATUSES.includes(order.status)) {
         for (const item of order.items) {
           await tx.variant.update({
             where: { id: item.variantId },
@@ -100,7 +99,7 @@ export async function POST(req: NextRequest, { params }: RouteContext) {
         data: { orderId: id, status: "REFUNDED", note: clampNote(refundNote) },
       });
 
-      return tx.order.findUnique({ where: { id }, include: orderWithTimeline });
+      return tx.order.findUnique({ where: { id }, include: adminOrderInclude });
     });
 
     return NextResponse.json({ success: true, refundId, order: updated });

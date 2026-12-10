@@ -148,6 +148,8 @@ export async function verifyOtp(phoneInput: string, codeInput: string): Promise<
   success: boolean;
   error?: string;
   isNew?: boolean;
+  /** Normalized E.164 phone, e.g. +919876543210 */
+  phone?: string;
   user?: { id: string; name: string; phone: string; email: string | null };
 }> {
   const phone = normalizeIndianPhone(phoneInput);
@@ -211,10 +213,20 @@ export async function verifyOtp(phoneInput: string, codeInput: string): Promise<
   }
 
   // Check if user already exists
-  const user = await db.user.findUnique({
-    where: { phone },
-    select: { id: true, name: true, phone: true, email: true },
-  });
+  const userSelect = { id: true, name: true, phone: true, email: true } as const;
+  let user = await db.user.findUnique({ where: { phone }, select: userSelect });
+
+  // Accounts created before signup normalized phones were stored as typed digits
+  // (9876543210 or 919876543210); move them to E.164 so they keep their orders.
+  if (!user) {
+    const legacy = await db.user.findFirst({
+      where: { phone: { in: [phone.slice(3), phone.slice(1)] } },
+      select: { id: true },
+    });
+    if (legacy) {
+      user = await db.user.update({ where: { id: legacy.id }, data: { phone }, select: userSelect });
+    }
+  }
 
   if (user) {
     return {
@@ -227,5 +239,6 @@ export async function verifyOtp(phoneInput: string, codeInput: string): Promise<
   return {
     success: true,
     isNew: true,
+    phone,
   };
 }

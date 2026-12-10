@@ -1,4 +1,5 @@
 import { NextRequest, NextResponse } from "next/server";
+import { revalidateTag } from "next/cache";
 import { z } from "zod";
 import { getAdminSession } from "@/lib/admin-session";
 import { db } from "@/lib/db";
@@ -76,26 +77,41 @@ export async function PATCH(req: NextRequest) {
 
     const { variantId, stock, delta } = parsed.data;
 
-    let updated;
+    // Single conditional writes, so concurrent adjustments (or orders) are not lost
+    let res;
     if (typeof stock === "number") {
-      updated = await db.variant.update({
+      res = await db.variant.updateMany({ where: { id: variantId }, data: { stock } });
+    } else if (typeof delta !== "number") {
+      return NextResponse.json({ error: "Provide either stock or delta" }, { status: 400 });
+    } else if (delta >= 0) {
+      res = await db.variant.updateMany({
         where: { id: variantId },
-        data: { stock },
-        include: { product: true },
-      });
-    } else if (typeof delta === "number") {
-      const current = await db.variant.findUnique({ where: { id: variantId } });
-      if (!current) {
-        return NextResponse.json({ error: "Variant not found" }, { status: 404 });
-      }
-      const newStock = Math.max(0, current.stock + delta);
-      updated = await db.variant.update({
-        where: { id: variantId },
-        data: { stock: newStock },
-        include: { product: true },
+        data: { stock: { increment: delta } },
       });
     } else {
-      return NextResponse.json({ error: "Provide either stock or delta" }, { status: 400 });
+      res = await db.variant.updateMany({
+        where: { id: variantId, stock: { gte: -delta } },
+        data: { stock: { decrement: -delta } },
+      });
+      if (res.count === 0) {
+        // Not enough stock to subtract: clamp to zero
+        res = await db.variant.updateMany({ where: { id: variantId }, data: { stock: 0 } });
+      }
+    }
+    if (res.count === 0) {
+      return NextResponse.json({ error: "Variant not found" }, { status: 404 });
+    }
+
+    const updated = await db.variant.findUnique({
+      where: { id: variantId },
+      include: { product: true },
+    });
+
+    try {
+      // expire: 0 so the very next storefront request sees the change ("max" would serve stale once)
+      revalidateTag("products", { expire: 0 });
+    } catch {
+      // Ignored outside cache context
     }
 
     return NextResponse.json({ success: true, variant: updated });

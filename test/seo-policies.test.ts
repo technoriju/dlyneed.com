@@ -8,12 +8,12 @@ vi.mock("next/cache", () => ({
 
 import robots from "../app/robots";
 import sitemap from "../app/sitemap";
-import { metadata as helpMetadata } from "../app/help/page";
-import { metadata as shippingMetadata } from "../app/policies/shipping/page";
-import { metadata as returnsMetadata } from "../app/policies/returns/page";
-import { metadata as privacyMetadata } from "../app/policies/privacy/page";
-import { metadata as termsMetadata } from "../app/policies/terms/page";
-import { metadata as contactMetadata } from "../app/contact/page";
+import { metadata as helpMetadata } from "../app/(store)/help/page";
+import { metadata as shippingMetadata } from "../app/(store)/policies/shipping/page";
+import { metadata as returnsMetadata } from "../app/(store)/policies/returns/page";
+import { metadata as privacyMetadata } from "../app/(store)/policies/privacy/page";
+import { metadata as termsMetadata } from "../app/(store)/policies/terms/page";
+import { metadata as contactMetadata } from "../app/(store)/contact/page";
 import nextConfig from "../next.config";
 
 describe("SEO, Sitemaps, Policies & Security Headers (Step 10)", () => {

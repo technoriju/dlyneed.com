@@ -9,11 +9,6 @@ export function BottomNav() {
   const pathname = usePathname();
   const { cartCount, wishlistCount, cartBump, wishBump, isLoggedIn } = useCart();
 
-  // Don't show bottom nav inside admin
-  if (pathname.startsWith("/admin")) {
-    return null;
-  }
-
   const isHome = pathname === "/";
   const isShop = pathname === "/shop" || pathname.startsWith("/category") || pathname === "/deals";
   const isWishlist = pathname === "/account/wishlist";

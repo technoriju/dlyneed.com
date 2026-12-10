@@ -3,7 +3,7 @@ import { z } from "zod";
 import { getAdminSession } from "@/lib/admin-session";
 import { db } from "@/lib/db";
 import type { OrderStatus } from "@/lib/generated/prisma/client";
-import { cancelOrder, clampNote, orderWithTimeline, STOCK_HELD_STATUSES } from "@/lib/orders";
+import { adminOrderInclude, cancelOrder, clampNote, STOCK_HELD_STATUSES } from "@/lib/orders";
 
 interface RouteContext {
   params: Promise<{ id: string }>;
@@ -97,7 +97,8 @@ export async function PATCH(req: NextRequest, { params }: RouteContext) {
       if (!cancelled) {
         return NextResponse.json({ error: "Order status changed, please reload." }, { status: 409 });
       }
-      return NextResponse.json({ success: true, order: cancelled });
+      const withCustomer = await db.order.findUnique({ where: { id }, include: adminOrderInclude });
+      return NextResponse.json({ success: true, order: withCustomer });
     }
 
     const updated = await db.$transaction(async (tx) => {
@@ -116,7 +117,7 @@ export async function PATCH(req: NextRequest, { params }: RouteContext) {
         },
       });
 
-      return tx.order.findUnique({ where: { id }, include: orderWithTimeline });
+      return tx.order.findUnique({ where: { id }, include: adminOrderInclude });
     });
 
     if (!updated) {

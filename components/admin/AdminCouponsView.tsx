@@ -3,6 +3,7 @@
 import React, { useState } from "react";
 import { btnPrimary } from "@/components/ui/button";
 import { inr } from "@/lib/format";
+import { useEscapeKey } from "./useEscapeKey";
 
 export interface AdminCouponItem {
   code: string;
@@ -25,6 +26,8 @@ export function AdminCouponsView({ initialCoupons }: AdminCouponsViewProps) {
   const [isModalOpen, setIsModalOpen] = useState(false);
   const [loading, setLoading] = useState(false);
   const [actionInProgress, setActionInProgress] = useState<string | null>(null);
+  const [now] = useState(() => Date.now());
+  useEscapeKey(isModalOpen, () => setIsModalOpen(false));
 
   // Form State
   const [code, setCode] = useState("");
@@ -81,6 +84,10 @@ export function AdminCouponsView({ initialCoupons }: AdminCouponsViewProps) {
       setFormError("Discount value must be a positive integer");
       return;
     }
+    if (type === "percent" && numVal > 100) {
+      setFormError("A percentage discount cannot exceed 100%");
+      return;
+    }
 
     // In DB: percent is stored as integer (e.g. 10 = 10%), flat is stored in paise (e.g. ₹200 = 20000 paise)
     const storedValue = type === "flat" ? numVal * 100 : numVal;
@@ -101,7 +108,8 @@ export function AdminCouponsView({ initialCoupons }: AdminCouponsViewProps) {
           value: storedValue,
           minOrderPaise,
           maxDiscountPaise,
-          expiresAt: expiresAt || null,
+          // Valid through the end of the chosen day in IST, not midnight UTC
+          expiresAt: expiresAt ? `${expiresAt}T23:59:59.999+05:30` : null,
           perUserLimit: parseInt(perUserLimit, 10) || 1,
           isActive,
         }),
@@ -174,7 +182,7 @@ export function AdminCouponsView({ initialCoupons }: AdminCouponsViewProps) {
   };
 
   return (
-    <div className="flex-1 p-4 sm:p-8 space-y-6">
+    <div className="space-y-6">
       {/* Top Banner */}
       {notification && (
         <div
@@ -262,8 +270,11 @@ export function AdminCouponsView({ initialCoupons }: AdminCouponsViewProps) {
                         day: "numeric",
                         month: "short",
                         year: "numeric",
+                        timeZone: "Asia/Kolkata",
                       })
                     : "Never (No expiry)";
+                  const isExpired =
+                    coupon.expiresAt !== null && new Date(coupon.expiresAt).getTime() < now;
 
                   return (
                     <tr
@@ -308,12 +319,14 @@ export function AdminCouponsView({ initialCoupons }: AdminCouponsViewProps) {
                       <td className="px-4 py-3">
                         <span
                           className={`inline-flex items-center rounded-full px-2.5 py-0.5 text-xs font-bold ${
-                            coupon.isActive
+                            isExpired
+                              ? "bg-bad/10 text-bad"
+                              : coupon.isActive
                               ? "bg-ok/10 text-ok"
                               : "bg-surface-muted text-ink-400 border border-border"
                           }`}
                         >
-                          {coupon.isActive ? "Active" : "Inactive"}
+                          {isExpired ? "Expired" : coupon.isActive ? "Active" : "Inactive"}
                         </span>
                       </td>
 
@@ -334,6 +347,7 @@ export function AdminCouponsView({ initialCoupons }: AdminCouponsViewProps) {
                             onClick={() => handleDelete(coupon.code)}
                             className="rounded-md border border-bad/30 px-2 py-1 text-xs font-semibold text-bad hover:bg-bad/10 disabled:opacity-50 transition-colors cursor-pointer"
                             title="Delete coupon"
+                            aria-label={`Delete coupon ${coupon.code}`}
                           >
                             🗑️
                           </button>
@@ -350,15 +364,24 @@ export function AdminCouponsView({ initialCoupons }: AdminCouponsViewProps) {
 
       {/* Create Coupon Modal */}
       {isModalOpen && (
-        <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/50 p-4">
-          <div className="w-full max-w-lg rounded-2xl border border-border bg-surface p-6 shadow-xl space-y-4">
+        <div
+          className="fixed inset-0 z-100 flex items-center justify-center overflow-y-auto bg-black/50 p-4"
+          onClick={(e) => e.target === e.currentTarget && setIsModalOpen(false)}
+        >
+          <div
+            role="dialog"
+            aria-modal="true"
+            aria-labelledby="coupon-modal-title"
+            className="my-8 w-full max-w-lg rounded-2xl border border-border bg-surface p-6 shadow-xl space-y-4"
+          >
             <div className="flex items-center justify-between">
-              <h3 className="text-lg font-bold text-ink-900">
+              <h3 id="coupon-modal-title" className="text-lg font-bold text-ink-900">
                 Create Discount Coupon
               </h3>
               <button
                 type="button"
                 onClick={() => setIsModalOpen(false)}
+                aria-label="Close"
                 className="text-ink-400 hover:text-ink-700 text-lg cursor-pointer"
               >
                 ✕
@@ -411,6 +434,7 @@ export function AdminCouponsView({ initialCoupons }: AdminCouponsViewProps) {
                   <input
                     type="number"
                     min="1"
+                    max={type === "percent" ? 100 : undefined}
                     required
                     value={value}
                     onChange={(e) => setValue(e.target.value)}

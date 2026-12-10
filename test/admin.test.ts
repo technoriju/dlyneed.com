@@ -470,6 +470,8 @@ describe("Admin Console & APIs (Phase 11)", () => {
       params: Promise.resolve({ id: cancelOrderId }),
     });
     expect(cancelRes.status).toBe(200);
+    // The admin order screen re-renders from this response, customer included
+    expect((await cancelRes.json()).order.user.name).toBe(testUser.name);
 
     // 4. Verify stock incremented by 2
     const updatedVariant = await db.variant.findUnique({
@@ -699,6 +701,127 @@ describe("Admin Console & APIs (Phase 11)", () => {
       where: { code: couponCode },
     });
     expect(verifyCoupon).toBeNull();
+  });
+
+  it("restocks items when refunding a RETURNED order", async () => {
+    const variant = await db.variant.findFirst({ include: { product: true } });
+    const stockBefore = variant!.stock;
+    const returnedOrderId = `SM-RET-${Date.now().toString().slice(-5)}`;
+    await db.order.create({
+      data: {
+        id: returnedOrderId,
+        userId: testUser.id,
+        status: "RETURNED",
+        delivery: "standard",
+        paymentMethod: "cod",
+        subtotalPaise: 99900,
+        discountPaise: 0,
+        shippingPaise: 0,
+        feesPaise: 0,
+        totalPaise: 99900,
+        addressSnapshot: { city: "Mumbai" },
+        items: {
+          create: [
+            {
+              variantId: variant!.id,
+              name: variant!.product.name,
+              image: "/images/products/backpack.jpg",
+              unitPaise: 99900,
+              qty: 2,
+            },
+          ],
+        },
+      },
+    });
+
+    const res = await OrderRefundPOST(
+      new NextRequest(`http://localhost:3000/api/admin/orders/${returnedOrderId}/refund`, {
+        method: "POST",
+        headers: { cookie: adminCookie },
+      }),
+      { params: Promise.resolve({ id: returnedOrderId }) }
+    );
+    expect(res.status).toBe(200);
+    const stockAfter = (await db.variant.findUnique({ where: { id: variant!.id } }))!.stock;
+    expect(stockAfter).toBe(stockBefore + 2);
+
+    await db.variant.update({ where: { id: variant!.id }, data: { stock: stockBefore } });
+  });
+
+  it("rejects invalid product, inventory and coupon writes with client errors", async () => {
+    const json = (url: string, method: string, body: unknown) =>
+      new NextRequest(url, {
+        method,
+        headers: { "Content-Type": "application/json", cookie: adminCookie },
+        body: JSON.stringify(body),
+      });
+    const existingVariant = await db.variant.findFirst({
+      where: { product: { productType: "DIRECT" } },
+    });
+    const product = (overrides: Record<string, unknown>) => ({
+      name: "Admin Invalid Product",
+      slug: `admin-test-product-invalid-${Date.now()}`,
+      description: "Should never be created.",
+      categoryId: testCategoryId,
+      images: ["/images/products/backpack.jpg"],
+      pricePaise: 100000,
+      mrpPaise: 150000,
+      variants: [{ value: "One", sku: `SKU-INV-${Date.now()}`, stock: 1 }],
+      ...overrides,
+    });
+    const productsUrl = "http://localhost:3000/api/admin/products";
+
+    // Remote images would crash next/image (no remotePatterns configured)
+    const remoteImg = await ProductsPOST(
+      json(productsUrl, "POST", product({ images: ["https://evil.example/x.jpg"] }))
+    );
+    expect(remoteImg.status).toBe(400);
+
+    const mrpBelowPrice = await ProductsPOST(
+      json(productsUrl, "POST", product({ pricePaise: 200000, mrpPaise: 150000 }))
+    );
+    expect(mrpBelowPrice.status).toBe(400);
+
+    const duplicateSku = await ProductsPOST(
+      json(productsUrl, "POST", product({
+        variants: [{ value: "One", sku: existingVariant!.sku, stock: 1 }],
+      }))
+    );
+    expect(duplicateSku.status).toBe(409);
+
+    // Subtracting more than is in stock clamps to zero
+    const inventoryUrl = "http://localhost:3000/api/admin/inventory";
+    const originalStock = existingVariant!.stock;
+    const clampRes = await InventoryPATCH(
+      json(inventoryUrl, "PATCH", { variantId: existingVariant!.id, delta: -(originalStock + 10) })
+    );
+    expect(clampRes.status).toBe(200);
+    expect((await clampRes.json()).variant.stock).toBe(0);
+    await db.variant.update({ where: { id: existingVariant!.id }, data: { stock: originalStock } });
+
+    const missingVariant = await InventoryPATCH(
+      json(inventoryUrl, "PATCH", { variantId: "does-not-exist", delta: 1 })
+    );
+    expect(missingVariant.status).toBe(404);
+
+    const couponsUrl = "http://localhost:3000/api/admin/coupons";
+    const tooHigh = await CouponsPOST(
+      json(couponsUrl, "POST", { code: "TOOHIGH150", type: "percent", value: 150 })
+    );
+    expect(tooHigh.status).toBe(400);
+
+    const badExpiry = await CouponsPOST(
+      json(couponsUrl, "POST", { code: "BADEXPIRY", type: "flat", value: 1000, expiresAt: "not-a-date" })
+    );
+    expect(badExpiry.status).toBe(400);
+
+    const missingCoupon = await CouponsDELETE(
+      new NextRequest(`${couponsUrl}?code=NOSUCHCOUPON999`, {
+        method: "DELETE",
+        headers: { cookie: adminCookie },
+      })
+    );
+    expect(missingCoupon.status).toBe(404);
   });
 
   afterAll(async () => {

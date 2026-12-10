@@ -4,6 +4,7 @@ import { z } from "zod";
 import { getAdminSession } from "@/lib/admin-session";
 import { db } from "@/lib/db";
 import type { Prisma } from "@/lib/generated/prisma/client";
+import { imagePathSchema, productWriteError } from "@/lib/admin-products";
 
 const createProductSchema = z
   .object({
@@ -11,7 +12,7 @@ const createProductSchema = z
     slug: z.string().trim().min(2).max(150).regex(/^[a-z0-9-]+$/, "Slug must be lowercase alphanumeric with hyphens"),
     description: z.string().trim().min(5, "Description must be at least 5 characters"),
     categoryId: z.string().min(1, "Category is required"),
-    images: z.array(z.string()).min(1, "At least one image is required"),
+    images: z.array(imagePathSchema).min(1, "At least one image is required"),
     pricePaise: z.number().int().positive("Price must be positive"),
     mrpPaise: z.number().int().positive("MRP must be positive"),
     optionName: z.string().max(60).optional().nullable(),
@@ -38,6 +39,10 @@ const createProductSchema = z
       )
       .optional()
       .default([]),
+  })
+  .refine((data) => data.mrpPaise >= data.pricePaise, {
+    message: "MRP cannot be lower than the selling price",
+    path: ["mrpPaise"],
   })
   .refine(
     (data) => {
@@ -204,13 +209,16 @@ export async function POST(req: NextRequest) {
     });
 
     try {
-      revalidateTag("products", "max");
+      // expire: 0 so the very next storefront request sees the change ("max" would serve stale once)
+      revalidateTag("products", { expire: 0 });
     } catch {
       // Ignored outside cache context
     }
 
     return NextResponse.json({ success: true, product });
   } catch (err) {
+    const known = productWriteError(err);
+    if (known) return known;
     console.error("POST /api/admin/products error:", err);
     return NextResponse.json({ error: "Failed to create product" }, { status: 500 });
   }
