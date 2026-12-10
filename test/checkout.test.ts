@@ -56,6 +56,8 @@ describe("Checkout, Orders & Razorpay Integration (Step 8)", () => {
     });
     expect(variant).toBeDefined();
     testVariantId = variant!.id;
+    // Known stock level so stock assertions do not depend on earlier runs
+    await db.variant.update({ where: { id: testVariantId }, data: { stock: 50 } });
 
     // Pick chair variant (₹8,999) for testing the > ₹10,000 COD rule
     const chairVariant = await db.variant.findFirst({
@@ -287,9 +289,34 @@ describe("Checkout, Orders & Razorpay Integration (Step 8)", () => {
     let addressId: string;
     let initialStock: number;
 
-    it("creates and directly confirms a COD order (spec §6)", async () => {
+    it("rejects orders for out-of-stock items", async () => {
       const addr = await db.address.findFirst({ where: { userId: testUser.id } });
       addressId = addr!.id;
+
+      await db.variant.update({ where: { id: testVariantId }, data: { stock: 0 } });
+      await db.cartItem.deleteMany({ where: { userId: testUser.id } });
+      await db.cartItem.create({
+        data: { userId: testUser.id, variantId: testVariantId, qty: 1 },
+      });
+
+      const req = new NextRequest("http://localhost:3000/api/checkout/create-order", {
+        method: "POST",
+        headers: {
+          Cookie: `${SESSION_COOKIE_NAME}=${sessionToken}`,
+          "Content-Type": "application/json",
+        },
+        body: JSON.stringify({ addressId, delivery: "standard", paymentMethod: "cod" }),
+      });
+
+      const res = await CreateOrderPOST(req);
+      expect(res.status).toBe(409);
+      const variant = await db.variant.findUnique({ where: { id: testVariantId } });
+      expect(variant!.stock).toBe(0);
+
+      await db.variant.update({ where: { id: testVariantId }, data: { stock: 50 } });
+    });
+
+    it("creates and directly confirms a COD order (spec §6)", async () => {
 
       // Set variant stock and put in cart
       const variantBefore = await db.variant.findUnique({ where: { id: testVariantId } });

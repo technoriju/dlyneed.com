@@ -134,7 +134,12 @@ export function CartView() {
                   </div>
 
                   <p className="mt-1 text-xs sm:text-[13px] text-ink-500">
-                    {hasOption && `${line.optionName || "Option"}: ${line.optionValue} · `}In stock · Delivery in 3–5 days
+                    {hasOption && `${line.optionName || "Option"}: ${line.optionValue} · `}
+                    {line.stock <= 0 ? (
+                      <span className="font-semibold text-[#c0392b]">Out of stock</span>
+                    ) : (
+                      "In stock · Delivery in 3–5 days"
+                    )}
                   </p>
 
                   <div className="mt-3 flex flex-wrap items-center gap-2">

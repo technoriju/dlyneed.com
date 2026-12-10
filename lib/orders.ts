@@ -1,6 +1,7 @@
 import "server-only";
 import { db } from "@/lib/db";
-import type { Prisma } from "@/lib/generated/prisma/client";
+import type { OrderStatus, Prisma } from "@/lib/generated/prisma/client";
+import { createRazorpayRefund } from "@/lib/razorpay";
 
 type Tx = Prisma.TransactionClient;
 
@@ -9,6 +10,12 @@ export const MAX_NOTE_LENGTH = 191;
 
 export function clampNote(note: string): string {
   return note.length > MAX_NOTE_LENGTH ? `${note.slice(0, MAX_NOTE_LENGTH - 1)}…` : note;
+}
+
+export class OutOfStockError extends Error {
+  constructor(public readonly items: string[]) {
+    super(`Out of stock: ${items.join(", ")}`);
+  }
 }
 
 /**
@@ -79,4 +86,84 @@ export async function confirmPaidOrder(
 
     return true;
   });
+}
+
+/** Statuses in which the order's stock has been decremented and not yet restored. */
+export const STOCK_HELD_STATUSES: OrderStatus[] = [
+  "CONFIRMED",
+  "PACKED",
+  "SHIPPED",
+  "OUT_FOR_DELIVERY",
+  "DELIVERED",
+  "RETURN_REQUESTED",
+  "RETURNED",
+];
+
+/** Prefix of the event note written when an automatic refund fails. */
+export const REFUND_FAILED_NOTE = "Refund failed";
+
+export const orderWithTimeline = {
+  items: true,
+  events: { orderBy: { at: "asc" } },
+} satisfies Prisma.OrderInclude;
+
+/**
+ * Cancels an order once (atomic claim on its current status), restores stock if
+ * it was held, and refunds online payments. A failed refund is recorded with
+ * REFUND_FAILED_NOTE so an admin can retry it from the refund screen.
+ * Returns null if the order is not in one of `fromStatuses`.
+ */
+export async function cancelOrder(orderId: string, fromStatuses: OrderStatus[], reason: string) {
+  const claimed = await db.$transaction(async (tx) => {
+    const order = await tx.order.findUnique({ where: { id: orderId }, include: { items: true } });
+    if (!order || !fromStatuses.includes(order.status)) return null;
+
+    const res = await tx.order.updateMany({
+      where: { id: orderId, status: order.status },
+      data: { status: "CANCELLED" },
+    });
+    if (res.count === 0) return null;
+
+    if (STOCK_HELD_STATUSES.includes(order.status)) {
+      for (const item of order.items) {
+        await tx.variant.update({
+          where: { id: item.variantId },
+          data: { stock: { increment: item.qty } },
+        });
+      }
+    }
+
+    await tx.orderEvent.create({
+      data: { orderId, status: "CANCELLED", note: clampNote(`Cancelled: ${reason}`) },
+    });
+    return order;
+  });
+
+  if (!claimed) return null;
+
+  let refundNote: string | null = null;
+  if (claimed.paymentMethod === "cod") {
+    refundNote = "Nothing was charged (COD)";
+  } else if (claimed.razorpayPaymentId) {
+    const amount = `₹${(claimed.totalPaise / 100).toFixed(2)}`;
+    try {
+      const refund = await createRazorpayRefund({
+        paymentId: claimed.razorpayPaymentId,
+        amountPaise: claimed.totalPaise,
+        notes: { orderId, reason: reason.slice(0, 200) },
+      });
+      refundNote = `Refund of ${amount} initiated (${refund.id})`;
+    } catch (err) {
+      console.error(`Refund failed for cancelled order ${orderId}:`, err);
+      refundNote = `${REFUND_FAILED_NOTE}: ${amount} must be refunded manually`;
+    }
+  }
+
+  if (refundNote) {
+    await db.orderEvent.create({
+      data: { orderId, status: "CANCELLED", note: clampNote(refundNote) },
+    });
+  }
+
+  return db.order.findUnique({ where: { id: orderId }, include: orderWithTimeline });
 }

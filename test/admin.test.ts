@@ -555,6 +555,77 @@ describe("Admin Console & APIs (Phase 11)", () => {
     const refundBody = await refundRes.json();
     expect(refundBody.success).toBe(true);
     expect(refundBody.order.status).toBe("REFUNDED");
+
+    // 3. A second refund must be rejected (no double refunds)
+    const secondRefundRes = await OrderRefundPOST(
+      new NextRequest(`http://localhost:3000/api/admin/orders/${refundOrderId}/refund`, {
+        method: "POST",
+        headers: { cookie: adminCookie },
+      }),
+      { params: Promise.resolve({ id: refundOrderId }) }
+    );
+    expect(secondRefundRes.status).toBe(400);
+
+    // 4. A refunded order cannot be reopened through the status override
+    const reopenRes = await OrderStatusPATCH(
+      new NextRequest(`http://localhost:3000/api/admin/orders/${refundOrderId}/status`, {
+        method: "PATCH",
+        headers: { cookie: adminCookie, "Content-Type": "application/json" },
+        body: JSON.stringify({ status: "SHIPPED" }),
+      }),
+      { params: Promise.resolve({ id: refundOrderId }) }
+    );
+    expect(reopenRes.status).toBe(400);
+  });
+
+  it("does not let the status override mark an order refunded or confirm an unpaid order", async () => {
+    const variant = await db.variant.findFirst({ include: { product: true } });
+    const pendingOrderId = `SM-PEN-${Date.now().toString().slice(-5)}`;
+    await db.order.create({
+      data: {
+        id: pendingOrderId,
+        userId: testUser.id,
+        status: "PENDING_PAYMENT",
+        delivery: "standard",
+        paymentMethod: "upi",
+        subtotalPaise: 149900,
+        discountPaise: 0,
+        shippingPaise: 0,
+        feesPaise: 0,
+        totalPaise: 149900,
+        addressSnapshot: { city: "Mumbai" },
+        items: {
+          create: [
+            {
+              variantId: variant!.id,
+              name: variant!.product.name,
+              image: "/images/products/backpack.jpg",
+              unitPaise: 149900,
+              qty: 1,
+            },
+          ],
+        },
+      },
+    });
+
+    const patch = (status: string) =>
+      OrderStatusPATCH(
+        new NextRequest(`http://localhost:3000/api/admin/orders/${pendingOrderId}/status`, {
+          method: "PATCH",
+          headers: { cookie: adminCookie, "Content-Type": "application/json" },
+          body: JSON.stringify({ status }),
+        }),
+        { params: Promise.resolve({ id: pendingOrderId }) }
+      );
+
+    expect((await patch("REFUNDED")).status).toBe(400);
+    expect((await patch("CONFIRMED")).status).toBe(400);
+
+    // Cancelling an unpaid order must not restock (stock was never taken)
+    const stockBefore = (await db.variant.findUnique({ where: { id: variant!.id } }))!.stock;
+    expect((await patch("CANCELLED")).status).toBe(200);
+    const stockAfter = (await db.variant.findUnique({ where: { id: variant!.id } }))!.stock;
+    expect(stockAfter).toBe(stockBefore);
   });
 
   it("performs coupon CRUD operations (create, read, toggle status, delete)", async () => {

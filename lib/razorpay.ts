@@ -145,7 +145,7 @@ export async function createRazorpayRefund({
   amountPaise,
   notes = {},
 }: CreateRefundParams): Promise<RazorpayRefundResult> {
-  if (hasRealKeys()) {
+  if (hasRealKeys() || isProduction()) {
     try {
       const res = await fetch(`https://api.razorpay.com/v1/payments/${paymentId}/refund`, {
         method: "POST",
@@ -159,17 +159,20 @@ export async function createRazorpayRefund({
         }),
       });
 
-      if (res.ok) {
-        const data = await res.json();
-        return {
-          id: data.id,
-          amount: data.amount,
-          currency: data.currency,
-          paymentId: data.payment_id,
-          status: data.status,
-        };
+      if (!res.ok) {
+        throw new Error(`Razorpay refund API responded ${res.status}: ${await res.text()}`);
       }
+      const data = await res.json();
+      return {
+        id: data.id,
+        amount: data.amount,
+        currency: data.currency,
+        paymentId: data.payment_id,
+        status: data.status,
+      };
     } catch (err) {
+      // Never report a fake refund in production: the customer would not get their money.
+      if (!isSimulatorAllowed()) throw err;
       console.warn("Razorpay Refund API call failed, using mock simulator:", err);
     }
   }

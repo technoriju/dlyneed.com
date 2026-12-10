@@ -9,6 +9,7 @@ import {
   FREE_SHIPPING_THRESHOLD_PAISE,
   STANDARD_SHIPPING_FEE_PAISE,
 } from "@/lib/pricing";
+import { decrementStock, OutOfStockError } from "@/lib/orders";
 import { createRazorpayOrder } from "@/lib/razorpay";
 import { getSessionUser } from "@/lib/session";
 import { MAX_COD_ORDER_PAISE } from "../quote/route";
@@ -68,6 +69,15 @@ export async function POST(req: NextRequest) {
       return NextResponse.json({ error: "Cart is empty" }, { status: 400 });
     }
 
+    // Cart lines are already capped at available stock; this catches sold-out items
+    const unavailable = items.find((item) => item.stock < item.qty);
+    if (unavailable) {
+      return NextResponse.json(
+        { error: `${unavailable.name} is out of stock. Please remove it from your cart.` },
+        { status: 409 }
+      );
+    }
+
     const mrpTotalPaise = items.reduce((sum, item) => sum + item.mrpPaise * item.qty, 0);
     const subtotalPaise = items.reduce((sum, item) => sum + item.pricePaise * item.qty, 0);
     const mrpDiscountPaise = Math.max(0, mrpTotalPaise - subtotalPaise);
@@ -124,7 +134,7 @@ export async function POST(req: NextRequest) {
 
     if (isCod) {
       // Direct confirmation for COD orders (spec §6)
-      await db.$transaction(async (tx) => {
+      const codResult = await db.$transaction(async (tx) => {
         await tx.order.create({
           data: {
             id: orderId,
@@ -158,19 +168,27 @@ export async function POST(req: NextRequest) {
           },
         });
 
-        // Decrement stock for each item variant
-        for (const item of items) {
-          await tx.variant.update({
-            where: { id: item.variantId },
-            data: { stock: { decrement: item.qty } },
-          });
+        // Decrement stock only if still available (another order may have taken it)
+        const shortItems = await decrementStock(tx, items);
+        if (shortItems.length > 0) {
+          throw new OutOfStockError(shortItems);
         }
 
         // Clear user's cart
         await tx.cartItem.deleteMany({
           where: { userId: user.id },
         });
+      }).catch((err) => {
+        if (err instanceof OutOfStockError) return err;
+        throw err;
       });
+
+      if (codResult instanceof OutOfStockError) {
+        return NextResponse.json(
+          { error: `${codResult.items.join(", ")} just went out of stock. Please update your cart.` },
+          { status: 409 }
+        );
+      }
 
       return NextResponse.json({
         success: true,

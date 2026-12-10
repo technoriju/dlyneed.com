@@ -1,7 +1,11 @@
 import { NextRequest, NextResponse } from "next/server";
 import { getAdminSession } from "@/lib/admin-session";
 import { db } from "@/lib/db";
+import type { OrderStatus } from "@/lib/generated/prisma/client";
+import { clampNote, orderWithTimeline, REFUND_FAILED_NOTE } from "@/lib/orders";
 import { createRazorpayRefund } from "@/lib/razorpay";
+
+const REFUNDABLE_STATUSES: OrderStatus[] = ["DELIVERED", "RETURN_REQUESTED", "RETURNED"];
 
 interface RouteContext {
   params: Promise<{ id: string }>;
@@ -17,29 +21,68 @@ export async function POST(req: NextRequest, { params }: RouteContext) {
     const { id } = await params;
     const order = await db.order.findUnique({
       where: { id },
-      include: { items: true },
+      include: { items: true, events: true },
     });
 
     if (!order) {
       return NextResponse.json({ error: "Order not found" }, { status: 404 });
     }
 
+    // Cancelled orders are refunded automatically on cancel; only retry ones whose refund failed.
+    const cancelledWithFailedRefund =
+      order.status === "CANCELLED" &&
+      order.events.some((e) => e.note?.startsWith(REFUND_FAILED_NOTE));
+    if (!REFUNDABLE_STATUSES.includes(order.status) && !cancelledWithFailedRefund) {
+      return NextResponse.json(
+        {
+          error:
+            order.status === "CANCELLED"
+              ? "Cancelled orders are refunded automatically when they are cancelled."
+              : `A ${order.status.toLowerCase().replace(/_/g, " ")} order cannot be refunded.`,
+        },
+        { status: 400 }
+      );
+    }
+
+    // Claim the order first so two clicks cannot refund twice
+    const claim = await db.order.updateMany({
+      where: { id, status: order.status },
+      data: { status: "REFUNDED" },
+    });
+    if (claim.count === 0) {
+      return NextResponse.json({ error: "Order status changed, please reload." }, { status: 409 });
+    }
+
+    const amount = `₹${(order.totalPaise / 100).toFixed(2)}`;
     let refundId = `admin_manual_${Date.now()}`;
-    let refundNote = "Refund processed by admin";
+    let refundNote: string;
 
     if (order.paymentMethod !== "cod" && order.razorpayPaymentId) {
-      const refund = await createRazorpayRefund({
-        paymentId: order.razorpayPaymentId,
-        amountPaise: order.totalPaise,
-        notes: {
-          orderId: order.id,
-          initiatedBy: "admin",
-        },
-      });
-      refundId = refund.id;
-      refundNote = `Razorpay refund of ₹${(order.totalPaise / 100).toFixed(2)} processed (${refund.id})`;
+      try {
+        const refund = await createRazorpayRefund({
+          paymentId: order.razorpayPaymentId,
+          amountPaise: order.totalPaise,
+          notes: {
+            orderId: order.id,
+            initiatedBy: "admin",
+          },
+        });
+        refundId = refund.id;
+        refundNote = `Razorpay refund of ${amount} processed (${refund.id})`;
+      } catch (err) {
+        // Release the claim so the refund can be retried
+        await db.order.updateMany({
+          where: { id, status: "REFUNDED" },
+          data: { status: order.status },
+        });
+        console.error(`Admin refund failed for order ${id}:`, err);
+        return NextResponse.json(
+          { error: "Razorpay refund failed. No money was refunded; please retry." },
+          { status: 502 }
+        );
+      }
     } else {
-      refundNote = `COD / offline refund of ₹${(order.totalPaise / 100).toFixed(2)} processed by admin`;
+      refundNote = `COD / offline refund of ${amount} processed by admin`;
     }
 
     const updated = await db.$transaction(async (tx) => {
@@ -53,26 +96,11 @@ export async function POST(req: NextRequest, { params }: RouteContext) {
         }
       }
 
-      const updatedOrder = await tx.order.update({
-        where: { id },
-        data: {
-          status: "REFUNDED",
-          events: {
-            create: {
-              status: "REFUNDED",
-              note: refundNote,
-            },
-          },
-        },
-        include: {
-          items: true,
-          events: {
-            orderBy: { at: "asc" },
-          },
-        },
+      await tx.orderEvent.create({
+        data: { orderId: id, status: "REFUNDED", note: clampNote(refundNote) },
       });
 
-      return updatedOrder;
+      return tx.order.findUnique({ where: { id }, include: orderWithTimeline });
     });
 
     return NextResponse.json({ success: true, refundId, order: updated });

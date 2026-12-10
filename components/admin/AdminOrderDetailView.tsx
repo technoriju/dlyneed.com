@@ -257,7 +257,9 @@ export function AdminOrderDetailView({
           )}
 
           {(order.status === "RETURN_REQUESTED" ||
-            order.status === "CANCELLED" ||
+            order.status === "RETURNED" ||
+            (order.status === "CANCELLED" &&
+              order.events.some((e) => e.note?.startsWith("Refund failed"))) ||
             (order.status === "DELIVERED" && order.paymentMethod !== "cod")) && (
             <button
               type="button"
@@ -527,7 +529,6 @@ export function AdminOrderDetailView({
                   <option value="DELIVERED">DELIVERED</option>
                   <option value="RETURN_REQUESTED">RETURN_REQUESTED</option>
                   <option value="RETURNED">RETURNED</option>
-                  <option value="REFUNDED">REFUNDED</option>
                   <option value="CANCELLED">CANCELLED</option>
                 </select>
               </div>
