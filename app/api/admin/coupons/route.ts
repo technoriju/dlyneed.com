@@ -8,6 +8,7 @@ const createCouponSchema = z.object({
     .string()
     .trim()
     .min(3, "Coupon code must be at least 3 characters")
+    .max(30, "Coupon code must be at most 30 characters")
     .toUpperCase(),
   type: z.enum(["percent", "flat"]),
   value: z.number().int().positive("Value must be positive"),

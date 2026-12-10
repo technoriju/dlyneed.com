@@ -5,6 +5,7 @@ export const FREE_SHIPPING_THRESHOLD_PAISE = 999_00; // ₹999
 export const STANDARD_SHIPPING_FEE_PAISE = 79_00; // ₹79
 export const EXPRESS_SHIPPING_FEE_PAISE = 149_00; // ₹149
 export const COD_FEE_PAISE = 49_00; // ₹49
+export const MAX_COD_ORDER_PAISE = 10000_00; // ₹10,000 max for COD (spec §5)
 export const MAX_QTY_PER_LINE = 10;
 export const MIN_QTY_PER_LINE = 1;
 
@@ -16,6 +17,7 @@ export interface CouponData {
   minOrderPaise: number;
   isActive: boolean;
   expiresAt: Date | null;
+  perUserLimit?: number;
 }
 
 export interface CouponDiscountResult {

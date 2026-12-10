@@ -6,27 +6,27 @@ import { db } from "@/lib/db";
 
 const createProductSchema = z
   .object({
-    name: z.string().trim().min(2, "Product name must be at least 2 characters"),
-    slug: z.string().trim().min(2).regex(/^[a-z0-9-]+$/, "Slug must be lowercase alphanumeric with hyphens"),
+    name: z.string().trim().min(2, "Product name must be at least 2 characters").max(150),
+    slug: z.string().trim().min(2).max(150).regex(/^[a-z0-9-]+$/, "Slug must be lowercase alphanumeric with hyphens"),
     description: z.string().trim().min(5, "Description must be at least 5 characters"),
     categoryId: z.string().min(1, "Category is required"),
     images: z.array(z.string()).min(1, "At least one image is required"),
     pricePaise: z.number().int().positive("Price must be positive"),
     mrpPaise: z.number().int().positive("MRP must be positive"),
-    optionName: z.string().optional().nullable(),
+    optionName: z.string().max(60).optional().nullable(),
     isBestSeller: z.boolean().optional().default(false),
     isActive: z.boolean().optional().default(true),
     highlights: z.array(z.string()).optional().default([]),
     specs: z.array(z.tuple([z.string(), z.string()])).optional().default([]),
     productType: z.enum(["DIRECT", "AFFILIATE"]).default("DIRECT"),
     affiliateUrl: z.string().trim().url("Valid affiliate URL is required").optional().nullable(),
-    affiliatePlatform: z.string().trim().optional().nullable(),
-    affiliateButtonText: z.string().trim().optional().nullable(),
+    affiliatePlatform: z.string().trim().max(60).optional().nullable(),
+    affiliateButtonText: z.string().trim().max(60).optional().nullable(),
     variants: z
       .array(
         z.object({
-          value: z.string().min(1),
-          sku: z.string().min(1),
+          value: z.string().min(1).max(100),
+          sku: z.string().min(1).max(100),
           stock: z.number().int().min(0),
         })
       )

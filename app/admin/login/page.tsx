@@ -5,11 +5,12 @@ import { useRouter, useSearchParams } from "next/navigation";
 import React, { Suspense, useState } from "react";
 import { LockIcon } from "@/components/layout/icons";
 import { btnPrimary } from "@/components/ui/button";
+import { safeNextPath } from "@/lib/safe-redirect";
 
 function AdminLoginForm() {
   const router = useRouter();
   const searchParams = useSearchParams();
-  const next = searchParams.get("next") || "/admin";
+  const next = safeNextPath(searchParams.get("next"), "/admin");
 
   const [passcode, setPasscode] = useState("");
   const [error, setError] = useState<string | null>(null);

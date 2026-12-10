@@ -126,6 +126,13 @@ export async function sendOtp(phoneInput: string, ip?: string): Promise<{
 
   // Send SMS (mock in development)
   const smsResult = await sendOtpSms({ phone, code });
+  if (!smsResult.success) {
+    await db.otpVerification.delete({ where: { phone } }).catch(() => {});
+    return {
+      success: false,
+      error: "We couldn't send the verification code right now. Please try again shortly.",
+    };
+  }
 
   return {
     success: true,

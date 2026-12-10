@@ -1,3 +1,4 @@
+import { safeNextPath } from "../lib/safe-redirect";
 import { describe, expect, it, vi } from "vitest";
 
 vi.mock("server-only", () => ({}));
@@ -183,5 +184,15 @@ describe("Phone-OTP Authentication (Step 7)", () => {
       const data = await res.json();
       expect(data.error).toBeDefined();
     });
+  });
+});
+
+describe("safeNextPath (login redirect)", () => {
+  it("keeps same-site paths and rejects external targets", () => {
+    expect(safeNextPath("/account/orders", "/account")).toBe("/account/orders");
+    expect(safeNextPath("https://evil.example", "/account")).toBe("/account");
+    expect(safeNextPath("//evil.example", "/account")).toBe("/account");
+    expect(safeNextPath("/\\evil.example", "/account")).toBe("/account");
+    expect(safeNextPath(null, "/account")).toBe("/account");
   });
 });

@@ -25,6 +25,7 @@ export async function getCouponByCode(code: string): Promise<CouponData | null> 
     minOrderPaise: coupon.minOrderPaise,
     isActive: coupon.isActive,
     expiresAt: coupon.expiresAt,
+    perUserLimit: coupon.perUserLimit,
   };
 }
 

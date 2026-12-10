@@ -5,13 +5,14 @@ import React, { useEffect, useRef, useState } from "react";
 import { useCart } from "@/components/cart/CartContext";
 import { InfoIcon } from "@/components/layout/icons";
 import { useToast } from "@/components/ui/Toast";
+import { safeNextPath } from "@/lib/safe-redirect";
 
 type Step = "phone" | "otp" | "profile";
 
 export function LoginView() {
   const router = useRouter();
   const searchParams = useSearchParams();
-  const next = searchParams.get("next") || "/account";
+  const next = safeNextPath(searchParams.get("next"), "/account");
 
   const { isLoggedIn, loginUser } = useCart();
   const { showToast } = useToast();

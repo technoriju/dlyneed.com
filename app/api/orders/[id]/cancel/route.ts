@@ -9,7 +9,7 @@ interface RouteContext {
 }
 
 const cancelSchema = z.object({
-  reason: z.string().trim().optional().default("Customer requested cancellation"),
+  reason: z.string().trim().max(150).optional().default("Customer requested cancellation"),
 });
 
 export async function POST(req: NextRequest, { params }: RouteContext) {

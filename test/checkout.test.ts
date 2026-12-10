@@ -361,6 +361,36 @@ describe("Checkout, Orders & Razorpay Integration (Step 8)", () => {
       expect(events.some((e) => e.status === "CONFIRMED")).toBe(true);
     });
 
+    it("enforces the coupon per-user limit", async () => {
+      const code = `ONCE${Date.now().toString().slice(-5)}`;
+      await db.coupon.create({
+        data: { code, type: "flat", value: 100_00, minOrderPaise: 0, isActive: true, perUserLimit: 1 },
+      });
+
+      const order = (couponCode: string) =>
+        new NextRequest("http://localhost:3000/api/checkout/create-order", {
+          method: "POST",
+          headers: { Cookie: `${SESSION_COOKIE_NAME}=${sessionToken}`, "Content-Type": "application/json" },
+          body: JSON.stringify({ addressId, delivery: "standard", paymentMethod: "cod", couponCode }),
+        });
+
+      try {
+        await db.cartItem.deleteMany({ where: { userId: testUser.id } });
+        await db.cartItem.create({ data: { userId: testUser.id, variantId: testVariantId, qty: 1 } });
+        const first = await (await CreateOrderPOST(order(code))).json();
+        const firstOrder = await db.order.findUnique({ where: { id: first.orderId } });
+        expect(firstOrder!.couponCode).toBe(code);
+
+        await db.cartItem.create({ data: { userId: testUser.id, variantId: testVariantId, qty: 1 } });
+        const second = await (await CreateOrderPOST(order(code))).json();
+        const secondOrder = await db.order.findUnique({ where: { id: second.orderId } });
+        expect(secondOrder!.couponCode).toBeNull();
+        expect(secondOrder!.discountPaise).toBe(firstOrder!.discountPaise - 100_00);
+      } finally {
+        await db.coupon.delete({ where: { code } });
+      }
+    });
+
     it("creates a PENDING_PAYMENT order for online payments and completes with /verify", async () => {
       // Put 1 item in cart
       await db.cartItem.deleteMany({ where: { userId: testUser.id } });

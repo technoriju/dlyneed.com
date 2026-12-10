@@ -9,22 +9,22 @@ interface RouteContext {
 }
 
 const updateProductSchema = z.object({
-  name: z.string().trim().min(2).optional(),
-  slug: z.string().trim().min(2).regex(/^[a-z0-9-]+$/).optional(),
+  name: z.string().trim().min(2).max(150).optional(),
+  slug: z.string().trim().min(2).max(150).regex(/^[a-z0-9-]+$/).optional(),
   description: z.string().trim().min(5).optional(),
   categoryId: z.string().min(1).optional(),
   images: z.array(z.string()).min(1).optional(),
   pricePaise: z.number().int().positive().optional(),
   mrpPaise: z.number().int().positive().optional(),
-  optionName: z.string().optional().nullable(),
+  optionName: z.string().max(60).optional().nullable(),
   isBestSeller: z.boolean().optional(),
   isActive: z.boolean().optional(),
   highlights: z.array(z.string()).optional(),
   specs: z.array(z.tuple([z.string(), z.string()])).optional(),
   productType: z.enum(["DIRECT", "AFFILIATE"]).optional(),
   affiliateUrl: z.string().trim().url().optional().nullable(),
-  affiliatePlatform: z.string().trim().optional().nullable(),
-  affiliateButtonText: z.string().trim().optional().nullable(),
+  affiliatePlatform: z.string().trim().max(60).optional().nullable(),
+  affiliateButtonText: z.string().trim().max(60).optional().nullable(),
 });
 
 export async function GET(req: NextRequest, { params }: RouteContext) {

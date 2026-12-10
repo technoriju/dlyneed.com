@@ -25,11 +25,21 @@ export async function sendOtpSms({ phone, code }: SendSmsParams): Promise<SendSm
         headers: { authkey: msg91Key },
       });
       const data = await res.json();
-      return { success: data.type === "success", messageId: data.request_id };
+      if (!res.ok || data.type !== "success") {
+        console.error("MSG91 SMS send failed:", res.status, data);
+        return { success: false };
+      }
+      return { success: true, messageId: data.request_id };
     } catch (err) {
       console.error("MSG91 SMS send error:", err);
       return { success: false };
     }
+  }
+
+  if (!isDev) {
+    // Never fall back to logging codes in production: users would be unable to sign in.
+    console.error("No SMS provider configured: set MSG91_AUTH_KEY and MSG91_OTP_TEMPLATE_ID");
+    return { success: false };
   }
 
   // Development Mock SMS Provider
@@ -43,6 +53,6 @@ export async function sendOtpSms({ phone, code }: SendSmsParams): Promise<SendSm
   return {
     success: true,
     messageId: `mock_${Date.now()}`,
-    mockCode: isDev ? code : undefined,
+    mockCode: code,
   };
 }
