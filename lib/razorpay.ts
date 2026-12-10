@@ -1,20 +1,13 @@
 import crypto from "crypto";
+import { isDemoMode } from "@/lib/demo";
 import { getSecret, safeEqual } from "@/lib/secrets";
 
-const isProduction = () => process.env.NODE_ENV === "production";
-
 /**
- * The payment simulator (mock orders, "simulated_success" signatures) is a
- * development aid only. It must never be reachable in production.
+ * The payment simulator (mock orders, "simulated_success" signatures, mock
+ * refunds) runs only in demo mode. See lib/demo.ts.
  */
 export function isSimulatorAllowed(): boolean {
-  return !isProduction();
-}
-
-/** Real Razorpay credentials are configured (not the dev placeholders). */
-function hasRealKeys(): boolean {
-  const keyId = process.env.RAZORPAY_KEY_ID;
-  return Boolean(keyId && process.env.RAZORPAY_KEY_SECRET && !keyId.includes("shopmate"));
+  return isDemoMode();
 }
 
 function basicAuthHeader(): string {
@@ -41,55 +34,43 @@ export interface RazorpayOrderResult {
 
 /**
  * Creates an order with Razorpay Orders API (spec §7).
- * Falls back to mock order in development if live API keys are not provided.
+ * Demo mode returns a simulated order; the proper flow never falls back to one.
  */
 export async function createRazorpayOrder({
   amountPaise,
   receipt,
   notes = {},
 }: CreateOrderParams): Promise<RazorpayOrderResult> {
-  if (hasRealKeys() || isProduction()) {
-    try {
-      const res = await fetch("https://api.razorpay.com/v1/orders", {
-        method: "POST",
-        headers: {
-          Authorization: basicAuthHeader(),
-          "Content-Type": "application/json",
-        },
-        body: JSON.stringify({
-          amount: amountPaise,
-          currency: "INR",
-          receipt,
-          notes,
-        }),
-      });
-
-      if (!res.ok) {
-        throw new Error(`Razorpay order API responded ${res.status}: ${await res.text()}`);
-      }
-      const data = await res.json();
-      return {
-        id: data.id,
-        amount: data.amount,
-        currency: data.currency,
-        receipt: data.receipt,
-        keyId: getSecret("RAZORPAY_KEY_ID"),
-      };
-    } catch (err) {
-      // Never hand out a fake order in production: that would let checkout skip payment.
-      if (!isSimulatorAllowed()) throw err;
-      console.warn("Razorpay API call failed, using mock order simulator:", err);
-    }
+  if (isSimulatorAllowed()) {
+    return {
+      id: `order_sim_${Date.now()}`,
+      amount: amountPaise,
+      currency: "INR",
+      receipt,
+      keyId: getSecret("RAZORPAY_KEY_ID"),
+      isMock: true,
+    };
   }
 
-  // Development simulator order
+  const res = await fetch("https://api.razorpay.com/v1/orders", {
+    method: "POST",
+    headers: {
+      Authorization: basicAuthHeader(),
+      "Content-Type": "application/json",
+    },
+    body: JSON.stringify({ amount: amountPaise, currency: "INR", receipt, notes }),
+  });
+
+  if (!res.ok) {
+    throw new Error(`Razorpay order API responded ${res.status}: ${await res.text()}`);
+  }
+  const data = await res.json();
   return {
-    id: `order_sim_${Date.now()}`,
-    amount: amountPaise,
-    currency: "INR",
-    receipt,
+    id: data.id,
+    amount: data.amount,
+    currency: data.currency,
+    receipt: data.receipt,
     keyId: getSecret("RAZORPAY_KEY_ID"),
-    isMock: true,
   };
 }
 
@@ -103,7 +84,7 @@ export function verifyPaymentSignature(
 ): boolean {
   if (!razorpayOrderId || !razorpayPaymentId || !signature) return false;
 
-  // Simulator signatures: development only
+  // Simulator signatures: demo mode only
   if (
     isSimulatorAllowed() &&
     (signature === `sim_sig_${razorpayPaymentId}` ||
@@ -138,53 +119,43 @@ export interface RazorpayRefundResult {
 
 /**
  * Creates a refund with Razorpay Refunds API (spec §7, §8).
- * Falls back to mock refund in development.
+ * Demo mode returns a simulated refund; the proper flow never fakes one.
  */
 export async function createRazorpayRefund({
   paymentId,
   amountPaise,
   notes = {},
 }: CreateRefundParams): Promise<RazorpayRefundResult> {
-  if (hasRealKeys() || isProduction()) {
-    try {
-      const res = await fetch(`https://api.razorpay.com/v1/payments/${paymentId}/refund`, {
-        method: "POST",
-        headers: {
-          Authorization: basicAuthHeader(),
-          "Content-Type": "application/json",
-        },
-        body: JSON.stringify({
-          amount: amountPaise,
-          notes,
-        }),
-      });
-
-      if (!res.ok) {
-        throw new Error(`Razorpay refund API responded ${res.status}: ${await res.text()}`);
-      }
-      const data = await res.json();
-      return {
-        id: data.id,
-        amount: data.amount,
-        currency: data.currency,
-        paymentId: data.payment_id,
-        status: data.status,
-      };
-    } catch (err) {
-      // Never report a fake refund in production: the customer would not get their money.
-      if (!isSimulatorAllowed()) throw err;
-      console.warn("Razorpay Refund API call failed, using mock simulator:", err);
-    }
+  if (isSimulatorAllowed()) {
+    return {
+      id: `rfnd_sim_${Date.now()}`,
+      amount: amountPaise,
+      currency: "INR",
+      paymentId,
+      status: "processed",
+      isMock: true,
+    };
   }
 
-  // Development simulator refund
+  const res = await fetch(`https://api.razorpay.com/v1/payments/${paymentId}/refund`, {
+    method: "POST",
+    headers: {
+      Authorization: basicAuthHeader(),
+      "Content-Type": "application/json",
+    },
+    body: JSON.stringify({ amount: amountPaise, notes }),
+  });
+
+  if (!res.ok) {
+    throw new Error(`Razorpay refund API responded ${res.status}: ${await res.text()}`);
+  }
+  const data = await res.json();
   return {
-    id: `rfnd_sim_${Date.now()}`,
-    amount: amountPaise,
-    currency: "INR",
-    paymentId,
-    status: "processed",
-    isMock: true,
+    id: data.id,
+    amount: data.amount,
+    currency: data.currency,
+    paymentId: data.payment_id,
+    status: data.status,
   };
 }
 

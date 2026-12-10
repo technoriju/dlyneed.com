@@ -1,4 +1,5 @@
 import crypto from "crypto";
+import { isDemoMode } from "@/lib/demo";
 
 const DEV_FALLBACKS: Record<string, string> = {
   SESSION_SECRET: "shopmate-super-secret-dev-session-key-must-be-at-least-32-chars-long",
@@ -21,7 +22,10 @@ export function getSecret(name: keyof typeof DEV_FALLBACKS): string {
     }
     return value;
   }
-  if (process.env.NODE_ENV === "production") {
+  // Demo mode simulates payments, so Razorpay keys are optional there.
+  // Session and admin secrets are always required in production.
+  const optionalInDemo = name.startsWith("RAZORPAY_") && isDemoMode();
+  if (process.env.NODE_ENV === "production" && !optionalInDemo) {
     throw new Error(`${name} must be set in production`);
   }
   return DEV_FALLBACKS[name];

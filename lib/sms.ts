@@ -1,6 +1,7 @@
 // SMS Provider interface (spec §1, §6, §7)
-// Uses mock SMS provider in development and logs OTP to the console.
-// Production can be configured with MSG91, Twilio or Firebase Auth.
+// Demo mode (lib/demo.ts): no SMS is sent; the code is logged and returned so
+// the login screen can show it. Proper flow: sent via MSG91.
+import { isDemoMode } from "@/lib/demo";
 
 export interface SendSmsParams {
   phone: string;
@@ -14,10 +15,10 @@ export interface SendSmsResult {
 }
 
 export async function sendOtpSms({ phone, code }: SendSmsParams): Promise<SendSmsResult> {
-  const isDev = process.env.NODE_ENV !== "production";
+  const isDemo = isDemoMode();
   const msg91Key = process.env.MSG91_AUTH_KEY;
 
-  if (msg91Key && !isDev) {
+  if (msg91Key && !isDemo) {
     // Production MSG91 integration placeholder
     try {
       const templateId = process.env.MSG91_OTP_TEMPLATE_ID || "";
@@ -36,13 +37,13 @@ export async function sendOtpSms({ phone, code }: SendSmsParams): Promise<SendSm
     }
   }
 
-  if (!isDev) {
-    // Never fall back to logging codes in production: users would be unable to sign in.
+  if (!isDemo) {
+    // Proper flow without a provider: fail instead of silently "sending" nothing.
     console.error("No SMS provider configured: set MSG91_AUTH_KEY and MSG91_OTP_TEMPLATE_ID");
     return { success: false };
   }
 
-  // Development Mock SMS Provider
+  // Demo SMS provider
   console.log(`\n========================================`);
   console.log(`📱 [SMS SIMULATOR]`);
   console.log(`   To: ${phone}`);

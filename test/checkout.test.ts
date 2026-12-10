@@ -21,6 +21,7 @@ import {
   verifyWebhookSignature,
 } from "../lib/razorpay";
 import { getSecret } from "../lib/secrets";
+import { isDemoMode } from "../lib/demo";
 
 describe("Checkout, Orders & Razorpay Integration (Step 8)", () => {
   let testUser: { id: string; phone: string; name: string };
@@ -100,8 +101,9 @@ describe("Checkout, Orders & Razorpay Integration (Step 8)", () => {
       ).toBe(true);
     });
 
-    it("rejects simulation signatures in production", () => {
+    it("rejects simulation signatures in the proper (non-demo) flow", () => {
       vi.stubEnv("NODE_ENV", "production");
+      vi.stubEnv("DEMO_MODE", "false");
       vi.stubEnv("RAZORPAY_KEY_SECRET", "prod_secret_for_test");
       try {
         expect(
@@ -110,6 +112,29 @@ describe("Checkout, Orders & Razorpay Integration (Step 8)", () => {
         expect(
           verifyPaymentSignature("order_123", "pay_456", "sim_sig_pay_456")
         ).toBe(false);
+      } finally {
+        vi.unstubAllEnvs();
+      }
+    });
+
+    it("DEMO_MODE switches between simulated and real payments in any environment", async () => {
+      try {
+        vi.stubEnv("NODE_ENV", "production");
+        vi.stubEnv("DEMO_MODE", "true");
+        expect(isDemoMode()).toBe(true);
+        expect(verifyPaymentSignature("order_123", "pay_456", "simulated_success")).toBe(true);
+        const order = await createRazorpayOrder({ amountPaise: 100_00, receipt: "SMDEMO" });
+        expect(order.isMock).toBe(true);
+
+        vi.stubEnv("NODE_ENV", "development");
+        vi.stubEnv("DEMO_MODE", "false");
+        expect(isDemoMode()).toBe(false);
+        expect(verifyPaymentSignature("order_123", "pay_456", "simulated_success")).toBe(false);
+
+        vi.stubEnv("DEMO_MODE", "");
+        expect(isDemoMode()).toBe(true); // unset: demo in development
+        vi.stubEnv("NODE_ENV", "production");
+        expect(isDemoMode()).toBe(false); // unset: proper flow in production
       } finally {
         vi.unstubAllEnvs();
       }

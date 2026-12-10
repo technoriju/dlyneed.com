@@ -195,3 +195,24 @@ describe("safeNextPath (login redirect)", () => {
     expect(safeNextPath(null, "/account")).toBe("/account");
   });
 });
+
+describe("OTP delivery modes", () => {
+  it("returns the code for on-screen display only in demo mode", async () => {
+    const { sendOtpSms } = await import("../lib/sms");
+    try {
+      vi.stubEnv("DEMO_MODE", "true");
+      vi.stubEnv("NODE_ENV", "production");
+      const demo = await sendOtpSms({ phone: "+919876500001", code: "123456" });
+      expect(demo).toMatchObject({ success: true, mockCode: "123456" });
+
+      vi.stubEnv("DEMO_MODE", "false");
+      vi.stubEnv("MSG91_AUTH_KEY", "");
+      const proper = await sendOtpSms({ phone: "+919876500001", code: "123456" });
+      expect(proper.success).toBe(false);
+      expect(proper.mockCode).toBeUndefined();
+    } finally {
+      vi.unstubAllEnvs();
+    }
+  });
+});
+
