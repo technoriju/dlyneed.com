@@ -3,12 +3,7 @@
 import Link from "next/link";
 import { usePathname, useRouter } from "next/navigation";
 import React from "react";
-import {
-  BoxIcon,
-  CartIcon,
-  LockIcon,
-  LogoutIcon,
-} from "@/components/layout/icons";
+import { LogoutIcon } from "@/components/layout/icons";
 
 interface AdminLayoutProps {
   children: React.ReactNode;

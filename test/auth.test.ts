@@ -12,7 +12,6 @@ import { POST as SendOtpPOST } from "../app/api/auth/otp/send/route";
 import { POST as VerifyOtpPOST } from "../app/api/auth/otp/verify/route";
 import { POST as ProfilePOST } from "../app/api/auth/profile/route";
 import { POST as LogoutPOST } from "../app/api/auth/logout/route";
-import { GET as MeGET } from "../app/api/auth/me/route";
 import { db } from "../lib/db";
 import {
   checkRateLimit,
@@ -21,7 +20,7 @@ import {
   sendOtp,
   verifyOtp,
 } from "../lib/auth-service";
-import { SESSION_COOKIE_NAME, PENDING_COOKIE_NAME, signPendingAuth } from "../lib/session";
+import { PENDING_COOKIE_NAME, signPendingAuth } from "../lib/session";
 
 describe("Phone-OTP Authentication (Step 7)", () => {
   describe("Phone Normalization & Hashing (Spec §10)", () => {

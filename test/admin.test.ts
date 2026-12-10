@@ -12,10 +12,7 @@ import { POST as LoginPOST } from "../app/api/admin/auth/login/route";
 import { POST as LogoutPOST } from "../app/api/admin/auth/logout/route";
 import { GET as MeGET } from "../app/api/admin/auth/me/route";
 import { GET as StatsGET } from "../app/api/admin/stats/route";
-import {
-  GET as ProductsGET,
-  POST as ProductsPOST,
-} from "../app/api/admin/products/route";
+import { POST as ProductsPOST } from "../app/api/admin/products/route";
 import {
   GET as ProductByIdGET,
   PATCH as ProductByIdPATCH,
@@ -25,8 +22,6 @@ import {
   GET as InventoryGET,
   PATCH as InventoryPATCH,
 } from "../app/api/admin/inventory/route";
-import { GET as OrdersGET } from "../app/api/admin/orders/route";
-import { GET as OrderByIdGET } from "../app/api/admin/orders/[id]/route";
 import { PATCH as OrderStatusPATCH } from "../app/api/admin/orders/[id]/status/route";
 import { POST as OrderRefundPOST } from "../app/api/admin/orders/[id]/refund/route";
 import {
@@ -46,7 +41,6 @@ describe("Admin Console & APIs (Phase 11)", () => {
   let adminCookie: string;
   let testCategoryId: string;
   let createdProductId: string;
-  let createdVariantId: string;
   let testOrderId: string;
   let testUser: { id: string; phone: string; name: string };
   let restockVariantId: string;
@@ -161,7 +155,6 @@ describe("Admin Console & APIs (Phase 11)", () => {
     expect(createBody.product.variants.length).toBe(1);
 
     createdProductId = createBody.product.id;
-    createdVariantId = createBody.product.variants[0].id;
 
     // 3. GET /api/admin/products/[id]
     const getByIdReq = new NextRequest(
@@ -300,7 +293,7 @@ describe("Admin Console & APIs (Phase 11)", () => {
     expect(variant).toBeTruthy();
 
     testOrderId = `SM-ADM-${Date.now().toString().slice(-5)}`;
-    const order = await db.order.create({
+    await db.order.create({
       data: {
         id: testOrderId,
         userId: testUser.id,
@@ -665,7 +658,7 @@ describe("Admin Console & APIs (Phase 11)", () => {
     const listRes = await CouponsGET(listReq);
     expect(listRes.status).toBe(200);
     const listBody = await listRes.json();
-    const found = listBody.coupons.find((c: any) => c.code === couponCode);
+    const found = listBody.coupons.find((c: { code: string }) => c.code === couponCode);
     expect(found).toBeTruthy();
 
     // 3. PATCH coupon (toggle inactive)

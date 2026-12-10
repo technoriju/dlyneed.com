@@ -92,8 +92,8 @@ export function AdminRefundsView({ initialOrders }: AdminRefundsViewProps) {
         prev.map((o) => (o.id === order.id ? { ...o, status: "REFUNDED" } : o))
       );
       notify("success", `Refund processed: ${data.refundId}`);
-    } catch (err: any) {
-      notify("error", err.message || "Failed to process refund");
+    } catch (err) {
+      notify("error", (err instanceof Error && err.message) || "Failed to process refund");
     } finally {
       setProcessingId(null);
     }

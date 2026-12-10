@@ -3,7 +3,7 @@
 import Image from "next/image";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
-import React, { useCallback, useEffect, useState } from "react";
+import React, { useEffect, useState } from "react";
 import { useCart } from "@/components/cart/CartContext";
 import {
   BagIcon,
@@ -16,9 +16,14 @@ import { INDIAN_STATES } from "@/lib/constants";
 import { addDays, fmtDate, inr } from "@/lib/format";
 import { useToast } from "@/components/ui/Toast";
 
+interface RazorpayCheckout {
+  open: () => void;
+  on: (event: "payment.failed", cb: (resp: { error?: { description?: string } }) => void) => void;
+}
+
 declare global {
   interface Window {
-    Razorpay?: any;
+    Razorpay?: new (options: Record<string, unknown>) => RazorpayCheckout;
   }
 }
 
@@ -38,9 +43,9 @@ interface Address {
 interface QuoteData {
   items: Array<{
     variantId: string;
-    productName: string;
-    optionName?: string | null;
-    productImage: string;
+    name: string;
+    optionValue?: string | null;
+    image: string;
     pricePaise: number;
     mrpPaise: number;
     qty: number;
@@ -100,7 +105,6 @@ export function CheckoutView() {
 
   // Server quote
   const [quote, setQuote] = useState<QuoteData | null>(null);
-  const [loadingQuote, setLoadingQuote] = useState(false);
 
   // Process / Error / Simulator
   const [submitting, setSubmitting] = useState(false);
@@ -159,18 +163,25 @@ export function CheckoutView() {
     };
   }, [isLoggedIn]);
 
-  // Recalculate quote from server
-  const fetchQuote = useCallback(
-    async (del: "standard" | "express", pay: "upi" | "card" | "netbanking" | "wallet" | "cod") => {
-      if (!isLoggedIn) return;
-      setLoadingQuote(true);
+  // Recalculate quote from server whenever its inputs change. Loading is derived
+  // from which inputs the current quote was computed for.
+  const quoteKey = JSON.stringify([delivery, paymentMethod, couponCode, selectedAddressId]);
+  const [quotedKey, setQuotedKey] = useState<string | null>(null);
+  const loadingQuote = isLoggedIn && quotedKey !== quoteKey;
+
+  useEffect(() => {
+    if (!isLoggedIn) return;
+    const controller = new AbortController();
+
+    (async () => {
       try {
         const res = await fetch("/api/checkout/quote", {
           method: "POST",
           headers: { "Content-Type": "application/json" },
+          signal: controller.signal,
           body: JSON.stringify({
-            delivery: del,
-            paymentMethod: pay,
+            delivery,
+            paymentMethod,
             couponCode: couponCode || undefined,
             addressId: selectedAddressId || undefined,
           }),
@@ -180,22 +191,19 @@ export function CheckoutView() {
           const data: QuoteData = await res.json();
           setQuote(data);
           // If COD became unavailable and pay was COD, switch to UPI
-          if (!data.codAvailable && pay === "cod") {
+          if (!data.codAvailable && paymentMethod === "cod") {
             setPaymentMethod("upi");
           }
         }
       } catch (e) {
+        if (controller.signal.aborted) return;
         console.error("Failed to get quote:", e);
-      } finally {
-        setLoadingQuote(false);
       }
-    },
-    [isLoggedIn, couponCode, selectedAddressId]
-  );
+      if (!controller.signal.aborted) setQuotedKey(quoteKey);
+    })();
 
-  useEffect(() => {
-    fetchQuote(delivery, paymentMethod);
-  }, [delivery, paymentMethod, fetchQuote]);
+    return () => controller.abort();
+  }, [isLoggedIn, delivery, paymentMethod, couponCode, selectedAddressId, quoteKey]);
 
   // Handle Address Creation
   const handleSaveAddress = async (e: React.FormEvent) => {
@@ -313,14 +321,16 @@ export function CheckoutView() {
         wallet: "Wallet",
       };
 
+      const RazorpayCheckoutCtor = window.Razorpay;
+
       // Real order but the Razorpay script has not loaded: never fall back to the simulator
-      if (!data.isMock && !window.Razorpay) {
+      if (!data.isMock && !RazorpayCheckoutCtor) {
         setError("Payment gateway failed to load. Please refresh the page and try again.");
         setSubmitting(false);
         return;
       }
 
-      if (!data.isMock) {
+      if (!data.isMock && RazorpayCheckoutCtor) {
         const options = {
           key: data.keyId,
           amount: data.amount,
@@ -370,8 +380,8 @@ export function CheckoutView() {
           },
         };
 
-        const rzp = new window.Razorpay(options);
-        rzp.on("payment.failed", (resp: any) => {
+        const rzp = new RazorpayCheckoutCtor(options);
+        rzp.on("payment.failed", (resp) => {
           setError(
             resp.error?.description ||
               "Payment failed and no money was taken from your account. Please try again."
@@ -491,15 +501,7 @@ export function CheckoutView() {
   }
 
   // Compute display totals (prefer server quote, fallback to local summary)
-  const displayItems = quote?.items || items.map((i) => ({
-    variantId: i.variantId,
-    productName: i.name,
-    optionName: i.optionValue,
-    productImage: i.image,
-    pricePaise: i.pricePaise,
-    mrpPaise: i.mrpPaise,
-    qty: i.qty,
-  }));
+  const displayItems: QuoteData["items"] = quote?.items || items;
 
   const displayCount = quote?.count ?? summary.totalQty;
   const displaySubtotal = quote?.subtotalPaise ?? summary.subtotalPaise;
@@ -1119,10 +1121,10 @@ export function CheckoutView() {
 
             {/* Item Previews */}
             <div className="divide-y divide-border/60 py-2">
-              {displayItems.map((item: any) => {
-                const name = item.name || item.productName || "Product";
-                const image = item.image || item.productImage || "/images/products/placeholder.jpg";
-                const opt = item.optionValue || item.optionName;
+              {displayItems.map((item) => {
+                const name = item.name || "Product";
+                const image = item.image || "/images/products/placeholder.jpg";
+                const opt = item.optionValue;
                 return (
                   <div key={item.variantId} className="flex items-center gap-3 py-3 text-sm">
                     <div className="relative size-12 shrink-0 overflow-hidden rounded-md border border-border bg-surface-muted">

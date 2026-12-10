@@ -8,7 +8,7 @@ vi.mock("next/cache", () => ({
 
 import { NextRequest } from "next/server";
 import crypto from "crypto";
-import { GET as AddressesGET, POST as AddressesPOST, PATCH as AddressesPATCH, DELETE as AddressesDELETE } from "../app/api/addresses/route";
+import { GET as AddressesGET, POST as AddressesPOST, PATCH as AddressesPATCH } from "../app/api/addresses/route";
 import { POST as QuotePOST } from "../app/api/checkout/quote/route";
 import { POST as CreateOrderPOST } from "../app/api/checkout/create-order/route";
 import { POST as VerifyPOST } from "../app/api/checkout/verify/route";

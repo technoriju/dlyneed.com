@@ -3,6 +3,7 @@ import { revalidateTag } from "next/cache";
 import { z } from "zod";
 import { getAdminSession } from "@/lib/admin-session";
 import { db } from "@/lib/db";
+import type { Prisma } from "@/lib/generated/prisma/client";
 
 const createProductSchema = z
   .object({
@@ -76,7 +77,7 @@ export async function GET(req: NextRequest) {
     const status = searchParams.get("status"); // "active" | "inactive" | null
     const type = searchParams.get("type"); // "direct" | "affiliate" | null
 
-    const where: any = {};
+    const where: Prisma.ProductWhereInput = {};
     if (category) {
       where.category = { slug: category };
     }

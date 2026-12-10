@@ -13,7 +13,7 @@ export interface AdminProduct {
   description: string;
   categoryId: string;
   category: { id: string; name: string; slug: string };
-  images: any;
+  images: unknown; // string[] (Prisma Json)
   pricePaise: number;
   mrpPaise: number;
   isActive: boolean;
@@ -137,7 +137,7 @@ export function AdminProductsView({
     setSlug(p.slug);
     setDescription(p.description);
     setCategoryId(p.categoryId);
-    const imgs = Array.isArray(p.images) ? p.images : [p.images];
+    const imgs = (Array.isArray(p.images) ? p.images : [p.images]) as string[];
     setImageUrl(imgs[0] || "/images/products/backpack.jpg");
     setPriceInr((p.pricePaise / 100).toString());
     setMrpInr((p.mrpPaise / 100).toString());
@@ -384,7 +384,7 @@ export function AdminProductsView({
           </thead>
           <tbody className="divide-y divide-border">
             {filtered.map((p) => {
-              const imgs = Array.isArray(p.images) ? p.images : [p.images];
+              const imgs = (Array.isArray(p.images) ? p.images : [p.images]) as string[];
               const img = imgs[0] || "/images/products/backpack.jpg";
               const isAffiliate = p.productType === "AFFILIATE";
 

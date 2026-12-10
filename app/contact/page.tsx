@@ -1,3 +1,4 @@
+import Link from "next/link";
 import type { Metadata } from "next";
 import { HeadsetIcon } from "@/components/layout/icons";
 
@@ -70,27 +71,27 @@ export default function ContactPage() {
             Need an instant update on your package or want to initiate a return?
           </p>
           <div className="space-y-2 pt-2">
-            <a
+            <Link
               href="/account/orders"
               className="flex items-center justify-between rounded-lg border border-border-strong bg-surface px-4 py-3 font-semibold text-ink-900 hover:border-brand-600 transition-colors"
             >
               <span>Track My Order</span>
               <span className="text-brand-600">→</span>
-            </a>
-            <a
+            </Link>
+            <Link
               href="/help"
               className="flex items-center justify-between rounded-lg border border-border-strong bg-surface px-4 py-3 font-semibold text-ink-900 hover:border-brand-600 transition-colors"
             >
               <span>Browse Help &amp; FAQs</span>
               <span className="text-brand-600">→</span>
-            </a>
-            <a
+            </Link>
+            <Link
               href="/policies/returns"
               className="flex items-center justify-between rounded-lg border border-border-strong bg-surface px-4 py-3 font-semibold text-ink-900 hover:border-brand-600 transition-colors"
             >
               <span>30-Day Return Policy</span>
               <span className="text-brand-600">→</span>
-            </a>
+            </Link>
           </div>
         </aside>
       </div>

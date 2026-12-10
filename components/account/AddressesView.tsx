@@ -1,7 +1,7 @@
 "use client";
 
 import React, { useState } from "react";
-import { btnDanger, btnPrimary, btnSecondary } from "@/components/ui/button";
+import { btnPrimary, btnSecondary } from "@/components/ui/button";
 import { useToast } from "@/components/ui/Toast";
 import { INDIAN_STATES } from "@/lib/constants";
 

@@ -5,6 +5,18 @@ import { createRazorpayRefund } from "@/lib/razorpay";
 
 type Tx = Prisma.TransactionClient;
 
+const RETURN_WINDOW_MS = 30 * 24 * 60 * 60 * 1000;
+
+/** True while the order is within the 30-day return window from delivery. */
+export function isWithinReturnWindow(order: {
+  createdAt: Date;
+  events: Array<{ status: string; at: Date }>;
+}): boolean {
+  const delivered = order.events.find((e) => e.status === "DELIVERED");
+  const deliveredAt = (delivered?.at ?? order.createdAt).getTime();
+  return Date.now() - deliveredAt <= RETURN_WINDOW_MS;
+}
+
 /** OrderEvent.note and similar columns are VARCHAR(191). */
 export const MAX_NOTE_LENGTH = 191;
 

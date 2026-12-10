@@ -5,6 +5,7 @@ import Link from "next/link";
 import React, { useState } from "react";
 import { StatusPill } from "@/components/account/StatusPill";
 import { inr } from "@/lib/format";
+import type { AddressSnapshot } from "@/lib/order-types";
 
 export interface AdminOrderItem {
   id: string;
@@ -28,7 +29,7 @@ export interface AdminOrderSummary {
   };
   status: string;
   items: AdminOrderItem[];
-  addressSnapshot: any;
+  addressSnapshot: unknown; // AddressSnapshot (Prisma Json)
   delivery: string;
   paymentMethod: string;
   subtotalPaise: number;
@@ -56,7 +57,7 @@ const STATUS_FILTERS = [
 ];
 
 export function AdminOrdersView({ initialOrders }: AdminOrdersViewProps) {
-  const [orders, setOrders] = useState<AdminOrderSummary[]>(initialOrders);
+  const [orders] = useState<AdminOrderSummary[]>(initialOrders);
   const [selectedStatus, setSelectedStatus] = useState("all");
   const [search, setSearch] = useState("");
 
@@ -64,7 +65,7 @@ export function AdminOrdersView({ initialOrders }: AdminOrdersViewProps) {
     if (selectedStatus !== "all" && o.status !== selectedStatus) return false;
     if (search) {
       const q = search.toLowerCase();
-      const addr = (o.addressSnapshot as any) || {};
+      const addr = ((o.addressSnapshot ?? {}) as AddressSnapshot);
       const matchId = o.id.toLowerCase().includes(q);
       const matchName = o.user.name.toLowerCase().includes(q);
       const matchPhone = o.user.phone.includes(q);
@@ -164,7 +165,7 @@ export function AdminOrdersView({ initialOrders }: AdminOrdersViewProps) {
                 </tr>
               ) : (
                 filtered.map((order) => {
-                  const addr = (order.addressSnapshot as any) || {};
+                  const addr = ((order.addressSnapshot ?? {}) as AddressSnapshot);
                   const createdDate = new Date(order.createdAt).toLocaleDateString(
                     "en-IN",
                     {

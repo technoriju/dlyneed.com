@@ -4,6 +4,7 @@ import { Suspense } from "react";
 import { AccountShell } from "@/components/account/AccountShell";
 import { OrderDetailView } from "@/components/account/OrderDetailView";
 import { db } from "@/lib/db";
+import { isWithinReturnWindow } from "@/lib/orders";
 import { getSessionUser } from "@/lib/session";
 
 interface PageProps {
@@ -45,7 +46,7 @@ async function OrderDetailContent({ params }: PageProps) {
 
   return (
     <AccountShell user={user}>
-      <OrderDetailView order={order} />
+      <OrderDetailView order={order} withinReturnWindow={isWithinReturnWindow(order)} />
     </AccountShell>
   );
 }

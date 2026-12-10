@@ -1,7 +1,7 @@
 "use client";
 
 import React, { useState } from "react";
-import { btnDanger, btnPrimary, btnSecondary } from "@/components/ui/button";
+import { btnPrimary } from "@/components/ui/button";
 import { inr } from "@/lib/format";
 
 export interface AdminCouponItem {
@@ -113,8 +113,8 @@ export function AdminCouponsView({ initialCoupons }: AdminCouponsViewProps) {
       setCoupons((prev) => [data.coupon, ...prev]);
       setIsModalOpen(false);
       notify("success", `Coupon "${cleanCode}" created successfully!`);
-    } catch (err: any) {
-      setFormError(err.message || "Failed to create coupon");
+    } catch (err) {
+      setFormError((err instanceof Error && err.message) || "Failed to create coupon");
     } finally {
       setLoading(false);
     }
@@ -143,8 +143,8 @@ export function AdminCouponsView({ initialCoupons }: AdminCouponsViewProps) {
           !coupon.isActive ? "active" : "inactive"
         }`
       );
-    } catch (err: any) {
-      notify("error", err.message || "Failed to toggle status");
+    } catch (err) {
+      notify("error", (err instanceof Error && err.message) || "Failed to toggle status");
     } finally {
       setActionInProgress(null);
     }
@@ -166,8 +166,8 @@ export function AdminCouponsView({ initialCoupons }: AdminCouponsViewProps) {
 
       setCoupons((prev) => prev.filter((c) => c.code !== couponCode));
       notify("success", `Coupon "${couponCode}" deleted`);
-    } catch (err: any) {
-      notify("error", err.message || "Failed to delete coupon");
+    } catch (err) {
+      notify("error", (err instanceof Error && err.message) || "Failed to delete coupon");
     } finally {
       setActionInProgress(null);
     }

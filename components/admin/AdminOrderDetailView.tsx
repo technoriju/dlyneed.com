@@ -7,6 +7,7 @@ import React, { useState } from "react";
 import { StatusPill } from "@/components/account/StatusPill";
 import { btnDanger, btnPrimary, btnSecondary } from "@/components/ui/button";
 import { inr } from "@/lib/format";
+import type { AddressSnapshot } from "@/lib/order-types";
 
 export interface AdminOrderDetail {
   id: string;
@@ -30,7 +31,7 @@ export interface AdminOrderDetail {
   razorpayPaymentId: string | null;
   awb: string | null;
   createdAt: string | Date;
-  addressSnapshot: any;
+  addressSnapshot: unknown; // AddressSnapshot (Prisma Json)
   items: Array<{
     id: string;
     variantId: string;
@@ -101,8 +102,8 @@ export function AdminOrderDetailView({
       setIsShipModalOpen(false);
       notify("success", `Order status updated to ${targetStatus}`);
       router.refresh();
-    } catch (err: any) {
-      notify("error", err.message || "Failed to update order status");
+    } catch (err) {
+      notify("error", (err instanceof Error && err.message) || "Failed to update order status");
     } finally {
       setLoadingAction(false);
     }
@@ -130,14 +131,14 @@ export function AdminOrderDetailView({
       setOrder(data.order);
       notify("success", `Refund processed successfully: ${data.refundId}`);
       router.refresh();
-    } catch (err: any) {
-      notify("error", err.message || "Failed to process refund");
+    } catch (err) {
+      notify("error", (err instanceof Error && err.message) || "Failed to process refund");
     } finally {
       setLoadingAction(false);
     }
   };
 
-  const addr = (order.addressSnapshot as any) || {};
+  const addr = ((order.addressSnapshot ?? {}) as AddressSnapshot);
 
   return (
     <div className="flex-1 p-4 sm:p-8 space-y-6">

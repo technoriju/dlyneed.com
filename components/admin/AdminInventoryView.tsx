@@ -3,7 +3,6 @@
 import Image from "next/image";
 import Link from "next/link";
 import React, { useState } from "react";
-import { btnPrimary, btnSecondary } from "@/components/ui/button";
 
 export interface AdminVariantItem {
   id: string;
@@ -14,7 +13,7 @@ export interface AdminVariantItem {
     id: string;
     name: string;
     slug: string;
-    images: any;
+    images: unknown; // string[] (Prisma Json)
     isActive: boolean;
     optionName?: string | null;
     category: {
@@ -73,8 +72,8 @@ export function AdminInventoryView({ initialVariants }: AdminInventoryViewProps)
         prev.map((v) => (v.id === variantId ? { ...v, stock: data.variant.stock } : v))
       );
       notify("success", `Stock updated to ${data.variant.stock}`);
-    } catch (err: any) {
-      notify("error", err.message || "Failed to update stock");
+    } catch (err) {
+      notify("error", (err instanceof Error && err.message) || "Failed to update stock");
     } finally {
       setUpdatingId(null);
     }
@@ -108,8 +107,8 @@ export function AdminInventoryView({ initialVariants }: AdminInventoryViewProps)
         return next;
       });
       notify("success", `Stock set to ${data.variant.stock}`);
-    } catch (err: any) {
-      notify("error", err.message || "Failed to set stock");
+    } catch (err) {
+      notify("error", (err instanceof Error && err.message) || "Failed to set stock");
     } finally {
       setUpdatingId(null);
     }
