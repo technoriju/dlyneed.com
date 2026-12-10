@@ -1,5 +1,6 @@
 import crypto from "crypto";
 import { db } from "@/lib/db";
+import { getSecret } from "@/lib/secrets";
 import { sendOtpSms } from "@/lib/sms";
 
 // Rate limiting state: phone or IP -> timestamps array (sliding window)
@@ -39,7 +40,7 @@ export function normalizeIndianPhone(input: string): string | null {
  * Creates SHA-256 hash of the 6-digit OTP and phone for secure DB storage.
  */
 export function hashOtp(code: string, phone: string): string {
-  const secret = process.env.SESSION_SECRET || "shopmate-otp-salt";
+  const secret = getSecret("SESSION_SECRET");
   return crypto
     .createHash("sha256")
     .update(`${code}:${phone}:${secret}`)
@@ -50,14 +51,18 @@ export function hashOtp(code: string, phone: string): string {
  * Checks and updates rate limit for a key (phone or IP).
  * Returns true if allowed, false if limit exceeded.
  */
-export function checkRateLimit(key: string): boolean {
+export function checkRateLimit(
+  key: string,
+  maxRequests = RATE_LIMIT_MAX_REQUESTS,
+  windowMs = RATE_LIMIT_WINDOW_MS
+): boolean {
   const now = Date.now();
   const timestamps = rateLimitMap.get(key) || [];
 
   // Remove timestamps outside the sliding window
-  const activeTimestamps = timestamps.filter((t) => now - t < RATE_LIMIT_WINDOW_MS);
+  const activeTimestamps = timestamps.filter((t) => now - t < windowMs);
 
-  if (activeTimestamps.length >= RATE_LIMIT_MAX_REQUESTS) {
+  if (activeTimestamps.length >= maxRequests) {
     rateLimitMap.set(key, activeTimestamps);
     return false;
   }

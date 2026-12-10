@@ -1,6 +1,7 @@
 import { NextRequest, NextResponse } from "next/server";
 import { z } from "zod";
 import { db } from "@/lib/db";
+import { clampNote, confirmPaidOrder } from "@/lib/orders";
 import { verifyPaymentSignature } from "@/lib/razorpay";
 import { getSessionUser } from "@/lib/session";
 
@@ -29,26 +30,23 @@ export async function POST(req: NextRequest) {
 
     const { orderId, razorpay_order_id, razorpay_payment_id, razorpay_signature } = parsed.data;
 
-    // Fetch order with items
     const order = await db.order.findFirst({
       where: { id: orderId, userId: user.id },
-      include: { items: true },
     });
 
     if (!order) {
       return NextResponse.json({ error: "Order not found" }, { status: 404 });
     }
 
-    // Idempotent check: if already confirmed, return success immediately
-    if (order.status === "CONFIRMED") {
-      return NextResponse.json({
-        success: true,
-        orderId,
-        redirectUrl: `/order/${orderId}/confirmed`,
-      });
+    // The payment must belong to the Razorpay order created for THIS order,
+    // otherwise a cheap payment on another order could confirm this one.
+    if (!order.razorpayOrderId || order.razorpayOrderId !== razorpay_order_id) {
+      return NextResponse.json(
+        { error: "Payment does not match this order." },
+        { status: 400 }
+      );
     }
 
-    // Verify signature
     const isValid = verifyPaymentSignature(
       razorpay_order_id,
       razorpay_payment_id,
@@ -56,12 +54,11 @@ export async function POST(req: NextRequest) {
     );
 
     if (!isValid) {
-      // Record payment failure event
       await db.orderEvent.create({
         data: {
           orderId: order.id,
           status: "PAYMENT_FAILED",
-          note: `Signature verification failed for payment ${razorpay_payment_id}`,
+          note: clampNote(`Signature verification failed for payment ${razorpay_payment_id}`),
         },
       });
 
@@ -71,35 +68,23 @@ export async function POST(req: NextRequest) {
       );
     }
 
-    // Atomically confirm order, decrement stock, and clear user's cart
-    await db.$transaction(async (tx) => {
-      await tx.order.update({
-        where: { id: order.id },
-        data: {
-          status: "CONFIRMED",
-          razorpayPaymentId: razorpay_payment_id,
-          events: {
-            create: {
-              status: "CONFIRMED",
-              note: `Payment verified (${razorpay_payment_id})`,
-            },
-          },
-        },
-      });
+    const confirmed = await confirmPaidOrder(
+      order.id,
+      razorpay_payment_id,
+      `Payment verified (${razorpay_payment_id})`
+    );
 
-      // Decrement variant stocks
-      for (const item of order.items) {
-        await tx.variant.update({
-          where: { id: item.variantId },
-          data: { stock: { decrement: item.qty } },
-        });
+    // Not confirmed now: fine if this same payment already confirmed it (webhook
+    // got there first, or a retried request); otherwise the order has moved on.
+    if (!confirmed) {
+      const current = await db.order.findUnique({ where: { id: order.id } });
+      if (current?.razorpayPaymentId !== razorpay_payment_id) {
+        return NextResponse.json(
+          { error: "This order is no longer awaiting payment." },
+          { status: 409 }
+        );
       }
-
-      // Clear user's cart
-      await tx.cartItem.deleteMany({
-        where: { userId: user.id },
-      });
-    });
+    }
 
     return NextResponse.json({
       success: true,

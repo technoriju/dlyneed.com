@@ -1,16 +1,20 @@
 import { cookies } from "next/headers";
 import type { NextRequest } from "next/server";
 import { jwtVerify, SignJWT } from "jose";
+import { getSecret, safeEqual } from "@/lib/secrets";
 
 export const ADMIN_COOKIE_NAME = "shopmate_admin_session";
 export const ADMIN_SESSION_COOKIE = ADMIN_COOKIE_NAME;
 
-const secretKey = new TextEncoder().encode(
-  process.env.SESSION_SECRET || "shopmate-super-secret-dev-session-key-must-be-at-least-32-chars-long"
-);
+const secretKey = () => new TextEncoder().encode(getSecret("SESSION_SECRET"));
 
-export const ADMIN_SECRET_PASSCODE =
-  process.env.ADMIN_SECRET || "admin123";
+export function getAdminPasscode(): string {
+  return getSecret("ADMIN_SECRET");
+}
+
+export function isValidAdminPasscode(passcode: string): boolean {
+  return safeEqual(passcode, getAdminPasscode());
+}
 
 export interface AdminPayload {
   isAdmin: boolean;
@@ -25,7 +29,7 @@ export async function signAdminSession(username = "admin"): Promise<string> {
     .setProtectedHeader({ alg: "HS256" })
     .setIssuedAt()
     .setExpirationTime("7d")
-    .sign(secretKey);
+    .sign(secretKey());
 }
 
 /**
@@ -33,7 +37,7 @@ export async function signAdminSession(username = "admin"): Promise<string> {
  */
 export async function verifyAdminSession(token: string): Promise<AdminPayload | null> {
   try {
-    const { payload } = await jwtVerify(token, secretKey);
+    const { payload } = await jwtVerify(token, secretKey());
     if (!payload.isAdmin) return null;
     return {
       isAdmin: true,

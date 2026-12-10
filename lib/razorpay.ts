@@ -1,8 +1,28 @@
 import crypto from "crypto";
+import { getSecret, safeEqual } from "@/lib/secrets";
 
-export const RAZORPAY_KEY_ID = process.env.RAZORPAY_KEY_ID || "rzp_test_shopmate";
-export const RAZORPAY_KEY_SECRET = process.env.RAZORPAY_KEY_SECRET || "shopmate_secret_dev";
-export const RAZORPAY_WEBHOOK_SECRET = process.env.RAZORPAY_WEBHOOK_SECRET || "shopmate_webhook_secret_dev";
+const isProduction = () => process.env.NODE_ENV === "production";
+
+/**
+ * The payment simulator (mock orders, "simulated_success" signatures) is a
+ * development aid only. It must never be reachable in production.
+ */
+export function isSimulatorAllowed(): boolean {
+  return !isProduction();
+}
+
+/** Real Razorpay credentials are configured (not the dev placeholders). */
+function hasRealKeys(): boolean {
+  const keyId = process.env.RAZORPAY_KEY_ID;
+  return Boolean(keyId && process.env.RAZORPAY_KEY_SECRET && !keyId.includes("shopmate"));
+}
+
+function basicAuthHeader(): string {
+  const auth = Buffer.from(
+    `${getSecret("RAZORPAY_KEY_ID")}:${getSecret("RAZORPAY_KEY_SECRET")}`
+  ).toString("base64");
+  return `Basic ${auth}`;
+}
 
 export interface CreateOrderParams {
   amountPaise: number;
@@ -28,21 +48,12 @@ export async function createRazorpayOrder({
   receipt,
   notes = {},
 }: CreateOrderParams): Promise<RazorpayOrderResult> {
-  const isRealKey =
-    process.env.RAZORPAY_KEY_ID &&
-    process.env.RAZORPAY_KEY_SECRET &&
-    !process.env.RAZORPAY_KEY_ID.includes("shopmate");
-
-  if (isRealKey) {
+  if (hasRealKeys() || isProduction()) {
     try {
-      const auth = Buffer.from(
-        `${process.env.RAZORPAY_KEY_ID}:${process.env.RAZORPAY_KEY_SECRET}`
-      ).toString("base64");
-
       const res = await fetch("https://api.razorpay.com/v1/orders", {
         method: "POST",
         headers: {
-          Authorization: `Basic ${auth}`,
+          Authorization: basicAuthHeader(),
           "Content-Type": "application/json",
         },
         body: JSON.stringify({
@@ -53,17 +64,20 @@ export async function createRazorpayOrder({
         }),
       });
 
-      if (res.ok) {
-        const data = await res.json();
-        return {
-          id: data.id,
-          amount: data.amount,
-          currency: data.currency,
-          receipt: data.receipt,
-          keyId: process.env.RAZORPAY_KEY_ID!,
-        };
+      if (!res.ok) {
+        throw new Error(`Razorpay order API responded ${res.status}: ${await res.text()}`);
       }
+      const data = await res.json();
+      return {
+        id: data.id,
+        amount: data.amount,
+        currency: data.currency,
+        receipt: data.receipt,
+        keyId: getSecret("RAZORPAY_KEY_ID"),
+      };
     } catch (err) {
+      // Never hand out a fake order in production: that would let checkout skip payment.
+      if (!isSimulatorAllowed()) throw err;
       console.warn("Razorpay API call failed, using mock order simulator:", err);
     }
   }
@@ -74,7 +88,7 @@ export async function createRazorpayOrder({
     amount: amountPaise,
     currency: "INR",
     receipt,
-    keyId: RAZORPAY_KEY_ID,
+    keyId: getSecret("RAZORPAY_KEY_ID"),
     isMock: true,
   };
 }
@@ -89,22 +103,22 @@ export function verifyPaymentSignature(
 ): boolean {
   if (!razorpayOrderId || !razorpayPaymentId || !signature) return false;
 
-  // Simulator signature in dev mode
+  // Simulator signatures: development only
   if (
-    signature === `sim_sig_${razorpayPaymentId}` ||
-    signature === `sim_sig_${razorpayOrderId}` ||
-    signature === "simulated_success"
+    isSimulatorAllowed() &&
+    (signature === `sim_sig_${razorpayPaymentId}` ||
+      signature === `sim_sig_${razorpayOrderId}` ||
+      signature === "simulated_success")
   ) {
     return true;
   }
 
-  const secret = process.env.RAZORPAY_KEY_SECRET || RAZORPAY_KEY_SECRET;
   const expectedSignature = crypto
-    .createHmac("sha256", secret)
+    .createHmac("sha256", getSecret("RAZORPAY_KEY_SECRET"))
     .update(`${razorpayOrderId}|${razorpayPaymentId}`)
     .digest("hex");
 
-  return expectedSignature === signature;
+  return safeEqual(expectedSignature, signature);
 }
 
 export interface CreateRefundParams {
@@ -131,21 +145,12 @@ export async function createRazorpayRefund({
   amountPaise,
   notes = {},
 }: CreateRefundParams): Promise<RazorpayRefundResult> {
-  const isRealKey =
-    process.env.RAZORPAY_KEY_ID &&
-    process.env.RAZORPAY_KEY_SECRET &&
-    !process.env.RAZORPAY_KEY_ID.includes("shopmate");
-
-  if (isRealKey) {
+  if (hasRealKeys()) {
     try {
-      const auth = Buffer.from(
-        `${process.env.RAZORPAY_KEY_ID}:${process.env.RAZORPAY_KEY_SECRET}`
-      ).toString("base64");
-
       const res = await fetch(`https://api.razorpay.com/v1/payments/${paymentId}/refund`, {
         method: "POST",
         headers: {
-          Authorization: `Basic ${auth}`,
+          Authorization: basicAuthHeader(),
           "Content-Type": "application/json",
         },
         body: JSON.stringify({
@@ -185,12 +190,11 @@ export async function createRazorpayRefund({
  */
 export function verifyWebhookSignature(payload: string, signature: string): boolean {
   if (!payload || !signature) return false;
-  const secret = process.env.RAZORPAY_WEBHOOK_SECRET || RAZORPAY_WEBHOOK_SECRET;
 
   const expectedSignature = crypto
-    .createHmac("sha256", secret)
+    .createHmac("sha256", getSecret("RAZORPAY_WEBHOOK_SECRET"))
     .update(payload)
     .digest("hex");
 
-  return expectedSignature === signature;
+  return safeEqual(expectedSignature, signature);
 }

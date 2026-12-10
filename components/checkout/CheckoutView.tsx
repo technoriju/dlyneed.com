@@ -313,8 +313,14 @@ export function CheckoutView() {
         wallet: "Wallet",
       };
 
-      // Check if real Razorpay checkout is available and key is not mock
-      if (typeof window !== "undefined" && window.Razorpay && !data.isMock) {
+      // Real order but the Razorpay script has not loaded: never fall back to the simulator
+      if (!data.isMock && !window.Razorpay) {
+        setError("Payment gateway failed to load. Please refresh the page and try again.");
+        setSubmitting(false);
+        return;
+      }
+
+      if (!data.isMock) {
         const options = {
           key: data.keyId,
           amount: data.amount,
@@ -374,7 +380,7 @@ export function CheckoutView() {
         });
         rzp.open();
       } else {
-        // Fallback to Prototype's Payment Simulator
+        // Development payment simulator (server only issues mock orders outside production)
         setSimulator({
           orderId: data.orderId,
           razorpayOrderId: data.razorpayOrderId,

@@ -39,7 +39,7 @@ import { db } from "../lib/db";
 import {
   signAdminSession,
   ADMIN_SESSION_COOKIE,
-  ADMIN_SECRET_PASSCODE,
+  getAdminPasscode,
 } from "../lib/admin-session";
 
 describe("Admin Console & APIs (Phase 11)", () => {
@@ -65,13 +65,13 @@ describe("Admin Console & APIs (Phase 11)", () => {
     const invalidRes = await LoginPOST(invalidLoginReq);
     expect(invalidRes.status).toBe(401);
 
-    // 2. Successful login with ADMIN_SECRET_PASSCODE
+    // 2. Successful login with the admin passcode
     const validLoginReq = new NextRequest(
       "http://localhost:3000/api/admin/auth/login",
       {
         method: "POST",
         headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ passcode: ADMIN_SECRET_PASSCODE }),
+        body: JSON.stringify({ passcode: getAdminPasscode() }),
       }
     );
     const validRes = await LoginPOST(validLoginReq);

@@ -19,9 +19,8 @@ import {
   createRazorpayOrder,
   verifyPaymentSignature,
   verifyWebhookSignature,
-  RAZORPAY_KEY_SECRET,
-  RAZORPAY_WEBHOOK_SECRET,
 } from "../lib/razorpay";
+import { getSecret } from "../lib/secrets";
 
 describe("Checkout, Orders & Razorpay Integration (Step 8)", () => {
   let testUser: { id: string; phone: string; name: string };
@@ -82,7 +81,7 @@ describe("Checkout, Orders & Razorpay Integration (Step 8)", () => {
       const orderId = "order_test_12345";
       const paymentId = "pay_test_67890";
       const validSig = crypto
-        .createHmac("sha256", RAZORPAY_KEY_SECRET)
+        .createHmac("sha256", getSecret("RAZORPAY_KEY_SECRET"))
         .update(`${orderId}|${paymentId}`)
         .digest("hex");
 
@@ -99,10 +98,25 @@ describe("Checkout, Orders & Razorpay Integration (Step 8)", () => {
       ).toBe(true);
     });
 
+    it("rejects simulation signatures in production", () => {
+      vi.stubEnv("NODE_ENV", "production");
+      vi.stubEnv("RAZORPAY_KEY_SECRET", "prod_secret_for_test");
+      try {
+        expect(
+          verifyPaymentSignature("order_123", "pay_456", "simulated_success")
+        ).toBe(false);
+        expect(
+          verifyPaymentSignature("order_123", "pay_456", "sim_sig_pay_456")
+        ).toBe(false);
+      } finally {
+        vi.unstubAllEnvs();
+      }
+    });
+
     it("verifies webhook signatures with HMAC SHA-256", () => {
       const payload = JSON.stringify({ event: "payment.captured", id: "evt_123" });
       const validSig = crypto
-        .createHmac("sha256", RAZORPAY_WEBHOOK_SECRET)
+        .createHmac("sha256", getSecret("RAZORPAY_WEBHOOK_SECRET"))
         .update(payload)
         .digest("hex");
 
@@ -442,6 +456,25 @@ describe("Checkout, Orders & Razorpay Integration (Step 8)", () => {
       expect(verifyRes.status).toBe(400);
       const data = await verifyRes.json();
       expect(data.error).toContain("Invalid signature");
+
+      // A valid payment for a different Razorpay order must not confirm this order
+      const mismatchReq = new NextRequest("http://localhost:3000/api/checkout/verify", {
+        method: "POST",
+        headers: {
+          Cookie: `${SESSION_COOKIE_NAME}=${sessionToken}`,
+          "Content-Type": "application/json",
+        },
+        body: JSON.stringify({
+          orderId: createData.orderId,
+          razorpay_order_id: "order_someone_else",
+          razorpay_payment_id: "pay_cheap_123",
+          razorpay_signature: "simulated_success",
+        }),
+      });
+      const mismatchRes = await VerifyPOST(mismatchReq);
+      expect(mismatchRes.status).toBe(400);
+      const stillPending = await db.order.findUnique({ where: { id: createData.orderId } });
+      expect(stillPending!.status).toBe("PENDING_PAYMENT");
     });
   });
 
@@ -493,7 +526,7 @@ describe("Checkout, Orders & Razorpay Integration (Step 8)", () => {
       });
 
       const sig = crypto
-        .createHmac("sha256", RAZORPAY_WEBHOOK_SECRET)
+        .createHmac("sha256", getSecret("RAZORPAY_WEBHOOK_SECRET"))
         .update(payload)
         .digest("hex");
 

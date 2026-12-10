@@ -2,10 +2,15 @@ import { NextRequest, NextResponse } from "next/server";
 import { z } from "zod";
 import {
   ADMIN_COOKIE_NAME,
-  ADMIN_SECRET_PASSCODE,
+  isValidAdminPasscode,
   setAdminCookie,
   signAdminSession,
 } from "@/lib/admin-session";
+import { checkRateLimit } from "@/lib/auth-service";
+import { getClientIp } from "@/lib/client-ip";
+
+const ADMIN_LOGIN_MAX_ATTEMPTS = 5;
+const ADMIN_LOGIN_WINDOW_MS = 15 * 60 * 1000;
 
 const loginSchema = z.object({
   passcode: z.string().min(1, "Passcode is required"),
@@ -14,6 +19,14 @@ const loginSchema = z.object({
 
 export async function POST(req: NextRequest) {
   try {
+    const ip = getClientIp(req) ?? "unknown";
+    if (!checkRateLimit(`admin-login:${ip}`, ADMIN_LOGIN_MAX_ATTEMPTS, ADMIN_LOGIN_WINDOW_MS)) {
+      return NextResponse.json(
+        { error: "Too many login attempts. Please wait 15 minutes." },
+        { status: 429 }
+      );
+    }
+
     const json = await req.json();
     const parsed = loginSchema.safeParse(json);
     if (!parsed.success) {
@@ -22,7 +35,7 @@ export async function POST(req: NextRequest) {
 
     const { passcode, username } = parsed.data;
 
-    if (passcode !== ADMIN_SECRET_PASSCODE) {
+    if (!isValidAdminPasscode(passcode)) {
       return NextResponse.json({ error: "Invalid admin passcode" }, { status: 401 });
     }
 
