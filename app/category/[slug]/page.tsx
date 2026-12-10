@@ -8,6 +8,7 @@ import {
   getFilteredProducts,
 } from "@/lib/catalog";
 import { categoryNav } from "@/lib/nav";
+import { toJsonLd } from "@/lib/json-ld";
 
 type PageProps = {
   params: Promise<{ slug: string }>;
@@ -115,7 +116,7 @@ export default async function CategoryPage({ params, searchParams }: PageProps) 
     <>
       <script
         type="application/ld+json"
-        dangerouslySetInnerHTML={{ __html: JSON.stringify(jsonLd) }}
+        dangerouslySetInnerHTML={{ __html: toJsonLd(jsonLd) }}
       />
       <Suspense fallback={<div className="min-h-[400px] animate-pulse rounded-lg bg-surface-muted" />}>
         <CategoryContent category={category} searchParams={searchParams} />

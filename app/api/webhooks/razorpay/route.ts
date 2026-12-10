@@ -69,14 +69,16 @@ export async function POST(req: NextRequest) {
 
         if (order) {
           const refundInr = refund?.amount ? (refund.amount / 100).toFixed(2) : "0.00";
+          const isFullRefund = typeof refund?.amount === "number" && refund.amount >= order.totalPaise;
           await db.order.update({
             where: { id: order.id },
             data: {
-              status: "REFUNDED",
+              // Partial refunds are logged without changing the order status
+              ...(isFullRefund ? { status: "REFUNDED" as const } : {}),
               events: {
                 create: {
-                  status: "REFUNDED",
-                  note: `Refund of ₹${refundInr} processed via Razorpay`,
+                  status: isFullRefund ? "REFUNDED" : order.status,
+                  note: `${isFullRefund ? "Refund" : "Partial refund"} of ₹${refundInr} processed via Razorpay`,
                 },
               },
             },

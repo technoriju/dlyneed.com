@@ -1,6 +1,7 @@
 import type { Metadata } from "next";
 import Link from "next/link";
 import { btnPrimary } from "@/components/ui/button";
+import { toJsonLd } from "@/lib/json-ld";
 
 export const metadata: Metadata = {
   title: "Help & FAQs | ShopMate",
@@ -59,7 +60,7 @@ export default function HelpPage() {
     <>
       <script
         type="application/ld+json"
-        dangerouslySetInnerHTML={{ __html: JSON.stringify(jsonLd) }}
+        dangerouslySetInnerHTML={{ __html: toJsonLd(jsonLd) }}
       />
 
       <div className="mx-auto max-w-5xl">

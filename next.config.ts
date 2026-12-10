@@ -41,7 +41,8 @@ const nextConfig: NextConfig = {
             key: "Content-Security-Policy",
             value: [
               "default-src 'self';",
-              "script-src 'self' 'unsafe-inline' 'unsafe-eval' https://checkout.razorpay.com;",
+              // 'unsafe-eval' is only needed by the dev server (React Refresh / source maps)
+              `script-src 'self' 'unsafe-inline'${process.env.NODE_ENV === "production" ? "" : " 'unsafe-eval'"} https://checkout.razorpay.com;`,
               "connect-src 'self' https://api.razorpay.com https://lumberjack.razorpay.com https://*.razorpay.com;",
               "frame-src 'self' https://api.razorpay.com https://checkout.razorpay.com;",
               "img-src 'self' data: blob: https:;",

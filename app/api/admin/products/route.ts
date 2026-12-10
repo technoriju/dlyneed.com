@@ -17,9 +17,14 @@ const createProductSchema = z
     isBestSeller: z.boolean().optional().default(false),
     isActive: z.boolean().optional().default(true),
     highlights: z.array(z.string()).optional().default([]),
-    specs: z.array(z.tuple([z.string(), z.string()])).optional().default([]),
+    // Stored as [{ label, value }], the shape the product page reads
+    specs: z
+      .array(z.tuple([z.string().max(100), z.string().max(300)]))
+      .transform((rows) => rows.map(([label, value]) => ({ label, value })))
+      .optional()
+      .default([]),
     productType: z.enum(["DIRECT", "AFFILIATE"]).default("DIRECT"),
-    affiliateUrl: z.string().trim().url("Valid affiliate URL is required").optional().nullable(),
+    affiliateUrl: z.string().trim().url("Valid affiliate URL is required").refine((u) => /^https?:\/\//i.test(u), "Affiliate URL must start with http:// or https://").optional().nullable(),
     affiliatePlatform: z.string().trim().max(60).optional().nullable(),
     affiliateButtonText: z.string().trim().max(60).optional().nullable(),
     variants: z

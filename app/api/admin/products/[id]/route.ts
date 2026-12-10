@@ -20,9 +20,19 @@ const updateProductSchema = z.object({
   isBestSeller: z.boolean().optional(),
   isActive: z.boolean().optional(),
   highlights: z.array(z.string()).optional(),
-  specs: z.array(z.tuple([z.string(), z.string()])).optional(),
+  // Stored as [{ label, value }], the shape the product page reads
+  specs: z
+    .array(z.tuple([z.string().max(100), z.string().max(300)]))
+    .transform((rows) => rows.map(([label, value]) => ({ label, value })))
+    .optional(),
   productType: z.enum(["DIRECT", "AFFILIATE"]).optional(),
-  affiliateUrl: z.string().trim().url().optional().nullable(),
+  affiliateUrl: z
+    .string()
+    .trim()
+    .url()
+    .refine((u) => /^https?:\/\//i.test(u), "Affiliate URL must start with http:// or https://")
+    .optional()
+    .nullable(),
   affiliatePlatform: z.string().trim().max(60).optional().nullable(),
   affiliateButtonText: z.string().trim().max(60).optional().nullable(),
 });

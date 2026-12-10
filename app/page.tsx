@@ -8,6 +8,7 @@ import { Testimonial } from "@/components/home/Testimonial";
 import { ProductCard } from "@/components/product/ProductCard";
 import { btnPrimary, btnSecondary, linkArrow } from "@/components/ui/button";
 import { getBestSellers, getCategories } from "@/lib/catalog";
+import { toJsonLd } from "@/lib/json-ld";
 
 export const metadata: Metadata = {
   title: "ShopMate – Quality Products, Best Prices in India",
@@ -79,7 +80,7 @@ export default async function Home() {
     <>
       <script
         type="application/ld+json"
-        dangerouslySetInnerHTML={{ __html: JSON.stringify(jsonLd) }}
+        dangerouslySetInnerHTML={{ __html: toJsonLd(jsonLd) }}
       />
       <div className="grid grid-cols-[minmax(0,1fr)] gap-10 sm:gap-14 md:gap-[72px]">
       <div>

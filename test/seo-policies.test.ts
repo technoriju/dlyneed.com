@@ -112,3 +112,12 @@ describe("SEO, Sitemaps, Policies & Security Headers (Step 10)", () => {
     });
   });
 });
+
+describe("toJsonLd", () => {
+  it("escapes < so data cannot close the script tag", async () => {
+    const { toJsonLd } = await import("../lib/json-ld");
+    const out = toJsonLd({ name: "</script><script>alert(1)</script>" });
+    expect(out).not.toContain("</script>");
+    expect(JSON.parse(out).name).toBe("</script><script>alert(1)</script>");
+  });
+});

@@ -27,10 +27,19 @@ const mergeSchema = z.object({
       variantId: z.string().min(1),
       qty: z.number().int().min(1).max(MAX_QTY_PER_LINE),
     })
-  ),
+  ).max(50),
 });
 
 const postSchema = z.union([mergeSchema, addItemSchema]);
+
+const guestItemsSchema = z
+  .array(
+    z.object({
+      variantId: z.string().min(1).max(64),
+      qty: z.number().int().min(1).max(MAX_QTY_PER_LINE),
+    })
+  )
+  .max(50);
 
 const patchSchema = z.object({
   variantId: z.string().min(1),
@@ -58,7 +67,8 @@ export async function GET(req: NextRequest) {
     let guestItems: Array<{ variantId: string; qty: number }> = [];
     if (rawItems) {
       try {
-        guestItems = JSON.parse(rawItems);
+        const parsedItems = guestItemsSchema.safeParse(JSON.parse(rawItems));
+        guestItems = parsedItems.success ? parsedItems.data : [];
       } catch {
         guestItems = [];
       }

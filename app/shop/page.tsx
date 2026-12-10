@@ -2,6 +2,7 @@ import type { Metadata } from "next";
 import { Suspense } from "react";
 import { ShopView } from "@/components/shop/ShopView";
 import { getCategoriesWithCounts, getFilteredProducts } from "@/lib/catalog";
+import { toJsonLd } from "@/lib/json-ld";
 
 type PageProps = {
   searchParams: Promise<{ [key: string]: string | string[] | undefined }>;
@@ -112,7 +113,7 @@ async function ShopContent({
     <>
       <script
         type="application/ld+json"
-        dangerouslySetInnerHTML={{ __html: JSON.stringify(jsonLd) }}
+        dangerouslySetInnerHTML={{ __html: toJsonLd(jsonLd) }}
       />
       <ShopView
         title={title}

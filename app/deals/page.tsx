@@ -2,6 +2,7 @@ import type { Metadata } from "next";
 import { Suspense } from "react";
 import { ShopView } from "@/components/shop/ShopView";
 import { getCategoriesWithCounts, getFilteredProducts } from "@/lib/catalog";
+import { toJsonLd } from "@/lib/json-ld";
 
 type PageProps = {
   searchParams: Promise<{ [key: string]: string | string[] | undefined }>;
@@ -102,7 +103,7 @@ export default function DealsPage({ searchParams }: PageProps) {
     <>
       <script
         type="application/ld+json"
-        dangerouslySetInnerHTML={{ __html: JSON.stringify(jsonLd) }}
+        dangerouslySetInnerHTML={{ __html: toJsonLd(jsonLd) }}
       />
       <Suspense fallback={<div className="min-h-[400px] animate-pulse rounded-lg bg-surface-muted" />}>
         <DealsContent searchParams={searchParams} />

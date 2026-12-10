@@ -174,8 +174,13 @@ export async function verifyOtp(phoneInput: string, codeInput: string): Promise<
     return { success: false, error: "The verification code has expired. Please request a new one." };
   }
 
-  // Check max attempts
-  if (record.attempts >= MAX_OTP_ATTEMPTS) {
+  // Consume an attempt atomically before comparing, so parallel guesses
+  // cannot exceed MAX_OTP_ATTEMPTS
+  const claimed = await db.otpVerification.updateMany({
+    where: { phone, attempts: { lt: MAX_OTP_ATTEMPTS } },
+    data: { attempts: { increment: 1 } },
+  });
+  if (claimed.count === 0) {
     await db.otpVerification.delete({ where: { phone } }).catch(() => {});
     return { success: false, error: "Too many failed attempts. Please request a new code." };
   }
@@ -184,11 +189,6 @@ export async function verifyOtp(phoneInput: string, codeInput: string): Promise<
 
   if (record.codeHash !== expectedHash) {
     const updatedAttempts = record.attempts + 1;
-    await db.otpVerification.update({
-      where: { phone },
-      data: { attempts: updatedAttempts },
-    });
-
     const remaining = MAX_OTP_ATTEMPTS - updatedAttempts;
     if (remaining <= 0) {
       await db.otpVerification.delete({ where: { phone } }).catch(() => {});
@@ -201,8 +201,14 @@ export async function verifyOtp(phoneInput: string, codeInput: string): Promise<
     };
   }
 
-  // Code is verified: remove the OTP record
-  await db.otpVerification.delete({ where: { phone } }).catch(() => {});
+  // Code is verified: remove the OTP record. Single use: if a parallel request
+  // already consumed it, this one fails.
+  const consumed = await db.otpVerification.deleteMany({
+    where: { phone, codeHash: expectedHash },
+  });
+  if (consumed.count === 0) {
+    return { success: false, error: "This code was already used. Please request a new one." };
+  }
 
   // Check if user already exists
   const user = await db.user.findUnique({

@@ -11,6 +11,7 @@ import {
   getRelatedProducts,
 } from "@/lib/catalog";
 import { inr, offPct } from "@/lib/format";
+import { toJsonLd } from "@/lib/json-ld";
 
 type PageProps = {
   params: Promise<{ slug: string }>;
@@ -112,7 +113,7 @@ export default async function ProductDetailPage({ params }: PageProps) {
     <>
       <script
         type="application/ld+json"
-        dangerouslySetInnerHTML={{ __html: JSON.stringify(jsonLd) }}
+        dangerouslySetInnerHTML={{ __html: toJsonLd(jsonLd) }}
       />
 
       <div className="grid gap-8 sm:gap-12 md:gap-[56px]">
