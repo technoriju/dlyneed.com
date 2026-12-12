@@ -8,7 +8,7 @@ vi.mock("next/cache", () => ({
 
 import { NextRequest } from "next/server";
 import crypto from "crypto";
-import { GET as AddressesGET, POST as AddressesPOST, PATCH as AddressesPATCH, DELETE as AddressesDELETE } from "../app/api/addresses/route";
+import { GET as AddressesGET, POST as AddressesPOST, PATCH as AddressesPATCH } from "../app/api/addresses/route";
 import { POST as QuotePOST } from "../app/api/checkout/quote/route";
 import { POST as CreateOrderPOST } from "../app/api/checkout/create-order/route";
 import { POST as VerifyPOST } from "../app/api/checkout/verify/route";
@@ -19,9 +19,9 @@ import {
   createRazorpayOrder,
   verifyPaymentSignature,
   verifyWebhookSignature,
-  RAZORPAY_KEY_SECRET,
-  RAZORPAY_WEBHOOK_SECRET,
 } from "../lib/razorpay";
+import { getSecret } from "../lib/secrets";
+import { isDemoMode } from "../lib/demo";
 
 describe("Checkout, Orders & Razorpay Integration (Step 8)", () => {
   let testUser: { id: string; phone: string; name: string };
@@ -57,6 +57,8 @@ describe("Checkout, Orders & Razorpay Integration (Step 8)", () => {
     });
     expect(variant).toBeDefined();
     testVariantId = variant!.id;
+    // Known stock level so stock assertions do not depend on earlier runs
+    await db.variant.update({ where: { id: testVariantId }, data: { stock: 50 } });
 
     // Pick chair variant (₹8,999) for testing the > ₹10,000 COD rule
     const chairVariant = await db.variant.findFirst({
@@ -82,7 +84,7 @@ describe("Checkout, Orders & Razorpay Integration (Step 8)", () => {
       const orderId = "order_test_12345";
       const paymentId = "pay_test_67890";
       const validSig = crypto
-        .createHmac("sha256", RAZORPAY_KEY_SECRET)
+        .createHmac("sha256", getSecret("RAZORPAY_KEY_SECRET"))
         .update(`${orderId}|${paymentId}`)
         .digest("hex");
 
@@ -99,10 +101,49 @@ describe("Checkout, Orders & Razorpay Integration (Step 8)", () => {
       ).toBe(true);
     });
 
+    it("rejects simulation signatures in the proper (non-demo) flow", () => {
+      vi.stubEnv("NODE_ENV", "production");
+      vi.stubEnv("DEMO_MODE", "false");
+      vi.stubEnv("RAZORPAY_KEY_SECRET", "prod_secret_for_test");
+      try {
+        expect(
+          verifyPaymentSignature("order_123", "pay_456", "simulated_success")
+        ).toBe(false);
+        expect(
+          verifyPaymentSignature("order_123", "pay_456", "sim_sig_pay_456")
+        ).toBe(false);
+      } finally {
+        vi.unstubAllEnvs();
+      }
+    });
+
+    it("DEMO_MODE switches between simulated and real payments in any environment", async () => {
+      try {
+        vi.stubEnv("NODE_ENV", "production");
+        vi.stubEnv("DEMO_MODE", "true");
+        expect(isDemoMode()).toBe(true);
+        expect(verifyPaymentSignature("order_123", "pay_456", "simulated_success")).toBe(true);
+        const order = await createRazorpayOrder({ amountPaise: 100_00, receipt: "SMDEMO" });
+        expect(order.isMock).toBe(true);
+
+        vi.stubEnv("NODE_ENV", "development");
+        vi.stubEnv("DEMO_MODE", "false");
+        expect(isDemoMode()).toBe(false);
+        expect(verifyPaymentSignature("order_123", "pay_456", "simulated_success")).toBe(false);
+
+        vi.stubEnv("DEMO_MODE", "");
+        expect(isDemoMode()).toBe(true); // unset: demo in development
+        vi.stubEnv("NODE_ENV", "production");
+        expect(isDemoMode()).toBe(false); // unset: proper flow in production
+      } finally {
+        vi.unstubAllEnvs();
+      }
+    });
+
     it("verifies webhook signatures with HMAC SHA-256", () => {
       const payload = JSON.stringify({ event: "payment.captured", id: "evt_123" });
       const validSig = crypto
-        .createHmac("sha256", RAZORPAY_WEBHOOK_SECRET)
+        .createHmac("sha256", getSecret("RAZORPAY_WEBHOOK_SECRET"))
         .update(payload)
         .digest("hex");
 
@@ -273,9 +314,34 @@ describe("Checkout, Orders & Razorpay Integration (Step 8)", () => {
     let addressId: string;
     let initialStock: number;
 
-    it("creates and directly confirms a COD order (spec §6)", async () => {
+    it("rejects orders for out-of-stock items", async () => {
       const addr = await db.address.findFirst({ where: { userId: testUser.id } });
       addressId = addr!.id;
+
+      await db.variant.update({ where: { id: testVariantId }, data: { stock: 0 } });
+      await db.cartItem.deleteMany({ where: { userId: testUser.id } });
+      await db.cartItem.create({
+        data: { userId: testUser.id, variantId: testVariantId, qty: 1 },
+      });
+
+      const req = new NextRequest("http://localhost:3000/api/checkout/create-order", {
+        method: "POST",
+        headers: {
+          Cookie: `${SESSION_COOKIE_NAME}=${sessionToken}`,
+          "Content-Type": "application/json",
+        },
+        body: JSON.stringify({ addressId, delivery: "standard", paymentMethod: "cod" }),
+      });
+
+      const res = await CreateOrderPOST(req);
+      expect(res.status).toBe(409);
+      const variant = await db.variant.findUnique({ where: { id: testVariantId } });
+      expect(variant!.stock).toBe(0);
+
+      await db.variant.update({ where: { id: testVariantId }, data: { stock: 50 } });
+    });
+
+    it("creates and directly confirms a COD order (spec §6)", async () => {
 
       // Set variant stock and put in cart
       const variantBefore = await db.variant.findUnique({ where: { id: testVariantId } });
@@ -318,6 +384,36 @@ describe("Checkout, Orders & Razorpay Integration (Step 8)", () => {
       // Verify order event was recorded
       const events = await db.orderEvent.findMany({ where: { orderId: data.orderId } });
       expect(events.some((e) => e.status === "CONFIRMED")).toBe(true);
+    });
+
+    it("enforces the coupon per-user limit", async () => {
+      const code = `ONCE${Date.now().toString().slice(-5)}`;
+      await db.coupon.create({
+        data: { code, type: "flat", value: 100_00, minOrderPaise: 0, isActive: true, perUserLimit: 1 },
+      });
+
+      const order = (couponCode: string) =>
+        new NextRequest("http://localhost:3000/api/checkout/create-order", {
+          method: "POST",
+          headers: { Cookie: `${SESSION_COOKIE_NAME}=${sessionToken}`, "Content-Type": "application/json" },
+          body: JSON.stringify({ addressId, delivery: "standard", paymentMethod: "cod", couponCode }),
+        });
+
+      try {
+        await db.cartItem.deleteMany({ where: { userId: testUser.id } });
+        await db.cartItem.create({ data: { userId: testUser.id, variantId: testVariantId, qty: 1 } });
+        const first = await (await CreateOrderPOST(order(code))).json();
+        const firstOrder = await db.order.findUnique({ where: { id: first.orderId } });
+        expect(firstOrder!.couponCode).toBe(code);
+
+        await db.cartItem.create({ data: { userId: testUser.id, variantId: testVariantId, qty: 1 } });
+        const second = await (await CreateOrderPOST(order(code))).json();
+        const secondOrder = await db.order.findUnique({ where: { id: second.orderId } });
+        expect(secondOrder!.couponCode).toBeNull();
+        expect(secondOrder!.discountPaise).toBe(firstOrder!.discountPaise - 100_00);
+      } finally {
+        await db.coupon.delete({ where: { code } });
+      }
     });
 
     it("creates a PENDING_PAYMENT order for online payments and completes with /verify", async () => {
@@ -442,6 +538,25 @@ describe("Checkout, Orders & Razorpay Integration (Step 8)", () => {
       expect(verifyRes.status).toBe(400);
       const data = await verifyRes.json();
       expect(data.error).toContain("Invalid signature");
+
+      // A valid payment for a different Razorpay order must not confirm this order
+      const mismatchReq = new NextRequest("http://localhost:3000/api/checkout/verify", {
+        method: "POST",
+        headers: {
+          Cookie: `${SESSION_COOKIE_NAME}=${sessionToken}`,
+          "Content-Type": "application/json",
+        },
+        body: JSON.stringify({
+          orderId: createData.orderId,
+          razorpay_order_id: "order_someone_else",
+          razorpay_payment_id: "pay_cheap_123",
+          razorpay_signature: "simulated_success",
+        }),
+      });
+      const mismatchRes = await VerifyPOST(mismatchReq);
+      expect(mismatchRes.status).toBe(400);
+      const stillPending = await db.order.findUnique({ where: { id: createData.orderId } });
+      expect(stillPending!.status).toBe("PENDING_PAYMENT");
     });
   });
 
@@ -493,7 +608,7 @@ describe("Checkout, Orders & Razorpay Integration (Step 8)", () => {
       });
 
       const sig = crypto
-        .createHmac("sha256", RAZORPAY_WEBHOOK_SECRET)
+        .createHmac("sha256", getSecret("RAZORPAY_WEBHOOK_SECRET"))
         .update(payload)
         .digest("hex");
 

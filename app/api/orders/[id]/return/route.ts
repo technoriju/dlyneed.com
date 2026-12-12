@@ -1,6 +1,7 @@
 import { NextRequest, NextResponse } from "next/server";
 import { z } from "zod";
 import { db } from "@/lib/db";
+import { clampNote, isWithinReturnWindow } from "@/lib/orders";
 import { getSessionUser } from "@/lib/session";
 
 interface RouteContext {
@@ -8,7 +9,7 @@ interface RouteContext {
 }
 
 const returnSchema = z.object({
-  reason: z.string().trim().optional().default("Size or fit issue"),
+  reason: z.string().trim().max(150).optional().default("Size or fit issue"),
 });
 
 export async function POST(req: NextRequest, { params }: RouteContext) {
@@ -39,11 +40,7 @@ export async function POST(req: NextRequest, { params }: RouteContext) {
       );
     }
 
-    // Check 30-day window
-    const deliveredEvent = order.events.find((e) => e.status === "DELIVERED");
-    const deliveredAt = deliveredEvent ? deliveredEvent.at.getTime() : order.createdAt.getTime();
-    const thirtyDaysMs = 30 * 24 * 60 * 60 * 1000;
-    if (Date.now() - deliveredAt > thirtyDaysMs) {
+    if (!isWithinReturnWindow(order)) {
       return NextResponse.json(
         { error: "Returns are only allowed within 30 days of delivery." },
         { status: 400 }
@@ -68,7 +65,7 @@ export async function POST(req: NextRequest, { params }: RouteContext) {
         events: {
           create: {
             status: "RETURN_REQUESTED",
-            note: `Return requested: ${reason}. Pickup scheduled within 2 days.`,
+            note: clampNote(`Return requested: ${reason}. Pickup scheduled within 2 days.`),
           },
         },
       },

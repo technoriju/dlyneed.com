@@ -3,7 +3,6 @@
 import Image from "next/image";
 import Link from "next/link";
 import React, { useState } from "react";
-import { btnPrimary, btnSecondary } from "@/components/ui/button";
 
 export interface AdminVariantItem {
   id: string;
@@ -14,7 +13,7 @@ export interface AdminVariantItem {
     id: string;
     name: string;
     slug: string;
-    images: any;
+    images: unknown; // string[] (Prisma Json)
     isActive: boolean;
     optionName?: string | null;
     category: {
@@ -73,8 +72,8 @@ export function AdminInventoryView({ initialVariants }: AdminInventoryViewProps)
         prev.map((v) => (v.id === variantId ? { ...v, stock: data.variant.stock } : v))
       );
       notify("success", `Stock updated to ${data.variant.stock}`);
-    } catch (err: any) {
-      notify("error", err.message || "Failed to update stock");
+    } catch (err) {
+      notify("error", (err instanceof Error && err.message) || "Failed to update stock");
     } finally {
       setUpdatingId(null);
     }
@@ -108,15 +107,15 @@ export function AdminInventoryView({ initialVariants }: AdminInventoryViewProps)
         return next;
       });
       notify("success", `Stock set to ${data.variant.stock}`);
-    } catch (err: any) {
-      notify("error", err.message || "Failed to set stock");
+    } catch (err) {
+      notify("error", (err instanceof Error && err.message) || "Failed to set stock");
     } finally {
       setUpdatingId(null);
     }
   };
 
   return (
-    <div className="flex-1 p-4 sm:p-8 space-y-6">
+    <div className="space-y-6">
       {/* Top Banner Alert */}
       {notification && (
         <div
@@ -238,7 +237,7 @@ export function AdminInventoryView({ initialVariants }: AdminInventoryViewProps)
                           </div>
                           <div>
                             <Link
-                              href={`/products/${v.product.slug}`}
+                              href={`/product/${v.product.slug}`}
                               target="_blank"
                               className="font-medium text-ink-900 hover:text-brand-600 transition-colors"
                             >
@@ -339,6 +338,7 @@ export function AdminInventoryView({ initialVariants }: AdminInventoryViewProps)
                           <input
                             type="number"
                             min="0"
+                            aria-label={`Stock for ${v.sku}`}
                             value={directValue}
                             onChange={(e) =>
                               setEditStockMap({

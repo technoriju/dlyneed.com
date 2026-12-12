@@ -36,7 +36,7 @@ export async function GET(req: NextRequest) {
       db.product.count(),
       db.product.count({ where: { isActive: true } }),
       db.variant.findMany({
-        where: { stock: { lte: 5 } },
+        where: { stock: { lte: 5 }, product: { productType: "DIRECT" } },
         include: {
           product: {
             select: { name: true, slug: true },

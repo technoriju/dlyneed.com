@@ -3,12 +3,7 @@
 import Link from "next/link";
 import { usePathname, useRouter } from "next/navigation";
 import React from "react";
-import {
-  BoxIcon,
-  CartIcon,
-  LockIcon,
-  LogoutIcon,
-} from "@/components/layout/icons";
+import { LogoutIcon } from "@/components/layout/icons";
 
 interface AdminLayoutProps {
   children: React.ReactNode;
@@ -39,7 +34,7 @@ export function AdminLayout({ children, username = "Admin" }: AdminLayoutProps) 
   };
 
   return (
-    <div className="-mx-3.5 sm:-mx-4 -mt-4 sm:-mt-7 -mb-[calc(76px+env(safe-area-inset-bottom,0px))] md:-mb-16 min-h-screen bg-surface-muted flex flex-col">
+    <div className="flex flex-1 flex-col bg-surface-muted">
       {/* Top Admin Header Bar */}
       <header className="sticky top-0 z-50 flex h-14 sm:h-15 items-center justify-between border-b border-border bg-surface px-3 sm:px-8 shadow-xs">
         <div className="flex items-center gap-3">
@@ -100,6 +95,7 @@ export function AdminLayout({ children, username = "Admin" }: AdminLayoutProps) 
                 <Link
                   key={item.href}
                   href={item.href}
+                  aria-current={isActive ? "page" : undefined}
                   className={`flex shrink-0 items-center gap-2 sm:gap-2.5 rounded-lg px-2.5 sm:px-3 py-2 text-xs font-semibold whitespace-nowrap transition-colors ${
                     isActive
                       ? "bg-brand-600 text-white shadow-xs"
@@ -115,7 +111,7 @@ export function AdminLayout({ children, username = "Admin" }: AdminLayoutProps) 
         </nav>
 
         {/* Content View */}
-        <main className="flex-1 p-3.5 sm:p-6 lg:p-8 overflow-y-auto">
+        <main className="min-w-0 flex-1 p-3.5 sm:p-6 lg:p-8">
           {children}
         </main>
       </div>

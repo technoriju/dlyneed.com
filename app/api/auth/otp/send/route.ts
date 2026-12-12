@@ -1,6 +1,7 @@
 import { NextRequest, NextResponse } from "next/server";
 import { z } from "zod";
 import { sendOtp } from "@/lib/auth-service";
+import { getClientIp } from "@/lib/client-ip";
 
 const sendOtpSchema = z.object({
   phone: z.string().min(10).max(15),
@@ -17,10 +18,7 @@ export async function POST(req: NextRequest) {
       );
     }
 
-    const ip =
-      req.headers.get("x-forwarded-for")?.split(",")[0]?.trim() ||
-      req.headers.get("x-real-ip") ||
-      undefined;
+    const ip = getClientIp(req);
 
     const result = await sendOtp(parsed.data.phone, ip);
     if (!result.success) {

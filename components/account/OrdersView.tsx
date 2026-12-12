@@ -6,7 +6,7 @@ import { useRouter } from "next/navigation";
 import React, { useState } from "react";
 import { useCart } from "@/components/cart/CartContext";
 import { StatusPill } from "@/components/account/StatusPill";
-import { btnPrimary, btnSecondary } from "@/components/ui/button";
+import { btnPrimary } from "@/components/ui/button";
 import { useToast } from "@/components/ui/Toast";
 import { addDays, fmtDate, inr } from "@/lib/format";
 
@@ -32,7 +32,7 @@ export interface OrderData {
   userId: string;
   status: string;
   items: OrderItemData[];
-  addressSnapshot: any;
+  addressSnapshot: unknown; // AddressSnapshot (Prisma Json)
   delivery: string;
   paymentMethod: string;
   subtotalPaise: number;

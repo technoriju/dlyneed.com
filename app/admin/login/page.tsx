@@ -5,11 +5,12 @@ import { useRouter, useSearchParams } from "next/navigation";
 import React, { Suspense, useState } from "react";
 import { LockIcon } from "@/components/layout/icons";
 import { btnPrimary } from "@/components/ui/button";
+import { safeNextPath } from "@/lib/safe-redirect";
 
 function AdminLoginForm() {
   const router = useRouter();
   const searchParams = useSearchParams();
-  const next = searchParams.get("next") || "/admin";
+  const next = safeNextPath(searchParams.get("next"), "/admin");
 
   const [passcode, setPasscode] = useState("");
   const [error, setError] = useState<string | null>(null);
@@ -48,7 +49,7 @@ function AdminLoginForm() {
   };
 
   return (
-    <div className="flex min-h-[70vh] items-center justify-center px-4">
+    <main className="flex flex-1 items-center justify-center bg-surface-muted px-4 py-10">
       <div className="w-full max-w-sm rounded-2xl border border-border bg-surface p-7 shadow-lg">
         {/* Brand Header */}
         <div className="text-center mb-6">
@@ -87,13 +88,15 @@ function AdminLoginForm() {
                 setPasscode(e.target.value);
                 setError(null);
               }}
-              placeholder="e.g. admin123"
+              autoComplete="current-password"
               autoFocus
               className="h-11 w-full rounded-lg border border-border-strong bg-surface px-3.5 text-sm text-ink-900 outline-none transition-colors focus:border-brand-600 focus:ring-1 focus:ring-brand-600"
             />
-            <span className="text-[11px] text-ink-400">
-              Default development passcode: <code>admin123</code>
-            </span>
+            {process.env.NODE_ENV === "development" && (
+              <span className="text-[11px] text-ink-400">
+                Default development passcode: <code>admin123</code>
+              </span>
+            )}
           </div>
 
           <button
@@ -114,7 +117,7 @@ function AdminLoginForm() {
           </Link>
         </div>
       </div>
-    </div>
+    </main>
   );
 }
 

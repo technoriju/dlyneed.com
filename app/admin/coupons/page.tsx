@@ -10,7 +10,7 @@ import { getAdminSession } from "@/lib/admin-session";
 import { db } from "@/lib/db";
 
 export const metadata: Metadata = {
-  title: "Coupons & Discounts | ShopMate Admin",
+  title: "Coupons & Discounts – Admin",
   robots: { index: false, follow: false },
 };
 

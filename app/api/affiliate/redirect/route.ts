@@ -1,7 +1,6 @@
+import { unstable_rethrow } from "next/navigation";
 import { NextRequest, NextResponse } from "next/server";
 import { db } from "@/lib/db";
-
-export const dynamic = "force-dynamic";
 
 export async function GET(req: NextRequest) {
   try {
@@ -47,6 +46,8 @@ export async function GET(req: NextRequest) {
     res.headers.set("Cache-Control", "no-store, max-age=0");
     return res;
   } catch (err) {
+    // Let Next.js internal signals (e.g. "bail out of prerendering") propagate
+    unstable_rethrow(err);
     console.error("GET /api/affiliate/redirect error:", err);
     return NextResponse.redirect(new URL("/shop", req.url), 302);
   }

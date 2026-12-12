@@ -7,7 +7,7 @@ import { getAdminSession } from "@/lib/admin-session";
 import { db } from "@/lib/db";
 
 export const metadata: Metadata = {
-  title: "Admin Dashboard | ShopMate",
+  title: "Admin Dashboard",
   robots: { index: false, follow: false },
 };
 
@@ -44,7 +44,7 @@ async function DashboardContent() {
     db.product.count(),
     db.product.count({ where: { isActive: true } }),
     db.variant.findMany({
-      where: { stock: { lte: 5 } },
+      where: { stock: { lte: 5 }, product: { productType: "DIRECT" } },
       include: {
         product: {
           select: { name: true, slug: true },

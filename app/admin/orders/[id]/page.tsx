@@ -18,7 +18,7 @@ export async function generateMetadata({
 }: PageProps): Promise<Metadata> {
   const { id } = await params;
   return {
-    title: `Order #${id} | ShopMate Admin`,
+    title: `Order #${id} – Admin`,
     robots: { index: false, follow: false },
   };
 }

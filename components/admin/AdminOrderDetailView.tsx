@@ -7,6 +7,27 @@ import React, { useState } from "react";
 import { StatusPill } from "@/components/account/StatusPill";
 import { btnDanger, btnPrimary, btnSecondary } from "@/components/ui/button";
 import { inr } from "@/lib/format";
+import { type AddressSnapshot, hasFailedRefund } from "@/lib/order-types";
+import { useEscapeKey } from "./useEscapeKey";
+
+// Mirror the rules enforced by /api/admin/orders/[id]/status
+const CANCELLABLE_STATUSES = [
+  "PENDING_PAYMENT",
+  "PAYMENT_FAILED",
+  "CONFIRMED",
+  "PACKED",
+  "SHIPPED",
+  "OUT_FOR_DELIVERY",
+];
+const OVERRIDABLE_STATUSES = [
+  "CONFIRMED",
+  "PACKED",
+  "SHIPPED",
+  "OUT_FOR_DELIVERY",
+  "DELIVERED",
+  "RETURN_REQUESTED",
+  "RETURNED",
+];
 
 export interface AdminOrderDetail {
   id: string;
@@ -30,7 +51,7 @@ export interface AdminOrderDetail {
   razorpayPaymentId: string | null;
   awb: string | null;
   createdAt: string | Date;
-  addressSnapshot: any;
+  addressSnapshot: unknown; // AddressSnapshot (Prisma Json)
   items: Array<{
     id: string;
     variantId: string;
@@ -67,6 +88,7 @@ export function AdminOrderDetailView({
   const [isShipModalOpen, setIsShipModalOpen] = useState(false);
   const [awbInput, setAwbInput] = useState(order.awb || "");
   const [courierName, setCourierName] = useState("BlueDart");
+  useEscapeKey(isShipModalOpen, () => setIsShipModalOpen(false));
 
   // Custom Status Transition State
   const [customStatus, setCustomStatus] = useState(order.status);
@@ -97,12 +119,15 @@ export function AdminOrderDetailView({
       const data = await res.json();
       if (!res.ok) throw new Error(data.error || "Failed to update status");
 
-      setOrder(data.order);
+      // The API returns the order without the customer, so keep the one we have
+      setOrder((prev) => ({ ...prev, ...data.order }));
+      setCustomStatus(data.order.status);
+      setCustomNote("");
       setIsShipModalOpen(false);
       notify("success", `Order status updated to ${targetStatus}`);
       router.refresh();
-    } catch (err: any) {
-      notify("error", err.message || "Failed to update order status");
+    } catch (err) {
+      notify("error", (err instanceof Error && err.message) || "Failed to update order status");
     } finally {
       setLoadingAction(false);
     }
@@ -127,20 +152,20 @@ export function AdminOrderDetailView({
       const data = await res.json();
       if (!res.ok) throw new Error(data.error || "Failed to process refund");
 
-      setOrder(data.order);
+      setOrder((prev) => ({ ...prev, ...data.order }));
       notify("success", `Refund processed successfully: ${data.refundId}`);
       router.refresh();
-    } catch (err: any) {
-      notify("error", err.message || "Failed to process refund");
+    } catch (err) {
+      notify("error", (err instanceof Error && err.message) || "Failed to process refund");
     } finally {
       setLoadingAction(false);
     }
   };
 
-  const addr = (order.addressSnapshot as any) || {};
+  const addr = ((order.addressSnapshot ?? {}) as AddressSnapshot);
 
   return (
-    <div className="flex-1 p-4 sm:p-8 space-y-6">
+    <div className="space-y-6">
       {/* Notification banner */}
       {notification && (
         <div
@@ -181,6 +206,7 @@ export function AdminOrderDetailView({
               year: "numeric",
               hour: "2-digit",
               minute: "2-digit",
+              timeZone: "Asia/Kolkata",
             })}
           </p>
         </div>
@@ -257,7 +283,8 @@ export function AdminOrderDetailView({
           )}
 
           {(order.status === "RETURN_REQUESTED" ||
-            order.status === "CANCELLED" ||
+            order.status === "RETURNED" ||
+            (order.status === "CANCELLED" && hasFailedRefund(order.events)) ||
             (order.status === "DELIVERED" && order.paymentMethod !== "cod")) && (
             <button
               type="button"
@@ -275,29 +302,27 @@ export function AdminOrderDetailView({
             </span>
           )}
 
-          {order.status !== "DELIVERED" &&
-            order.status !== "CANCELLED" &&
-            order.status !== "REFUNDED" && (
-              <button
-                type="button"
-                disabled={loadingAction}
-                onClick={() => {
-                  if (
-                    confirm(
-                      "Cancel this order? Order items will automatically be restocked into inventory."
-                    )
-                  ) {
-                    handleUpdateStatus(
-                      "CANCELLED",
-                      "Order cancelled by admin (stock restored)"
-                    );
-                  }
-                }}
-                className={`${btnDanger} !py-2 text-xs`}
-              >
-                Cancel Order
-              </button>
-            )}
+          {CANCELLABLE_STATUSES.includes(order.status) && (
+            <button
+              type="button"
+              disabled={loadingAction}
+              onClick={() => {
+                if (
+                  confirm(
+                    "Cancel this order? Items are restocked and any online payment is refunded automatically."
+                  )
+                ) {
+                  handleUpdateStatus(
+                    "CANCELLED",
+                    "Order cancelled by admin (stock restored)"
+                  );
+                }
+              }}
+              className={`${btnDanger} !py-2 text-xs`}
+            >
+              Cancel Order
+            </button>
+          )}
         </div>
       </div>
 
@@ -396,6 +421,7 @@ export function AdminOrderDetailView({
                 const dateStr = new Date(ev.at).toLocaleString("en-IN", {
                   dateStyle: "medium",
                   timeStyle: "short",
+                  timeZone: "Asia/Kolkata",
                 });
 
                 return (
@@ -501,68 +527,77 @@ export function AdminOrderDetailView({
             </div>
           </div>
 
-          {/* Manual Admin Status Override Card */}
-          <div className="rounded-xl border border-border bg-surface p-5 shadow-xs space-y-4">
-            <h2 className="text-base font-bold text-ink-900">
-              Admin Status Override
-            </h2>
-            <p className="text-xs text-ink-500">
-              Manually advance or adjust order state with custom audit log note.
-            </p>
+          {/* Manual Admin Status Override Card (only fulfilment statuses can be moved by hand) */}
+          {OVERRIDABLE_STATUSES.includes(order.status) && (
+            <div className="rounded-xl border border-border bg-surface p-5 shadow-xs space-y-4">
+              <h2 className="text-base font-bold text-ink-900">
+                Admin Status Override
+              </h2>
+              <p className="text-xs text-ink-500">
+                Manually advance or adjust order state with custom audit log note.
+              </p>
 
-            <div className="space-y-3">
-              <div>
-                <label className="text-xs font-semibold text-ink-700 block mb-1">
-                  Change Status
-                </label>
-                <select
-                  value={customStatus}
-                  onChange={(e) => setCustomStatus(e.target.value)}
-                  className="w-full rounded-md border border-border bg-surface-muted p-2 text-xs font-medium text-ink-900 focus:border-brand-600 focus:outline-none"
+              <div className="space-y-3">
+                <div>
+                  <label className="text-xs font-semibold text-ink-700 block mb-1">
+                    Change Status
+                  </label>
+                  <select
+                    value={customStatus}
+                    onChange={(e) => setCustomStatus(e.target.value)}
+                    className="w-full rounded-md border border-border bg-surface-muted p-2 text-xs font-medium text-ink-900 focus:border-brand-600 focus:outline-none"
+                  >
+                    <option value="CONFIRMED">CONFIRMED</option>
+                    <option value="PACKED">PACKED</option>
+                    <option value="SHIPPED">SHIPPED</option>
+                    <option value="OUT_FOR_DELIVERY">OUT_FOR_DELIVERY</option>
+                    <option value="DELIVERED">DELIVERED</option>
+                    <option value="RETURN_REQUESTED">RETURN_REQUESTED</option>
+                    <option value="RETURNED">RETURNED</option>
+                    <option value="CANCELLED">CANCELLED</option>
+                  </select>
+                </div>
+
+                <div>
+                  <label className="text-xs font-semibold text-ink-700 block mb-1">
+                    Audit Log Note
+                  </label>
+                  <input
+                    type="text"
+                    placeholder="e.g. Package collected by customer at hub"
+                    value={customNote}
+                    onChange={(e) => setCustomNote(e.target.value)}
+                    className="w-full rounded-md border border-border bg-surface-muted p-2 text-xs text-ink-900 focus:border-brand-600 focus:outline-none"
+                  />
+                </div>
+
+                <button
+                  type="button"
+                  disabled={loadingAction || customStatus === order.status}
+                  onClick={() => handleUpdateStatus(customStatus, customNote)}
+                  className="w-full rounded-lg bg-ink-900 py-2 text-xs font-semibold text-white hover:bg-black disabled:opacity-40 transition-colors cursor-pointer"
                 >
-                  <option value="CONFIRMED">CONFIRMED</option>
-                  <option value="PACKED">PACKED</option>
-                  <option value="SHIPPED">SHIPPED</option>
-                  <option value="OUT_FOR_DELIVERY">OUT_FOR_DELIVERY</option>
-                  <option value="DELIVERED">DELIVERED</option>
-                  <option value="RETURN_REQUESTED">RETURN_REQUESTED</option>
-                  <option value="RETURNED">RETURNED</option>
-                  <option value="REFUNDED">REFUNDED</option>
-                  <option value="CANCELLED">CANCELLED</option>
-                </select>
+                  Apply Override
+                </button>
               </div>
-
-              <div>
-                <label className="text-xs font-semibold text-ink-700 block mb-1">
-                  Audit Log Note
-                </label>
-                <input
-                  type="text"
-                  placeholder="e.g. Package collected by customer at hub"
-                  value={customNote}
-                  onChange={(e) => setCustomNote(e.target.value)}
-                  className="w-full rounded-md border border-border bg-surface-muted p-2 text-xs text-ink-900 focus:border-brand-600 focus:outline-none"
-                />
-              </div>
-
-              <button
-                type="button"
-                disabled={loadingAction || customStatus === order.status}
-                onClick={() => handleUpdateStatus(customStatus, customNote)}
-                className="w-full rounded-lg bg-ink-900 py-2 text-xs font-semibold text-white hover:bg-black disabled:opacity-40 transition-colors cursor-pointer"
-              >
-                Apply Override
-              </button>
             </div>
-          </div>
+          )}
         </div>
       </div>
 
       {/* Ship Order Modal */}
       {isShipModalOpen && (
-        <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/50 p-4">
-          <div className="w-full max-w-md rounded-2xl border border-border bg-surface p-6 shadow-xl space-y-4">
-            <h3 className="text-lg font-bold text-ink-900">
+        <div
+          className="fixed inset-0 z-100 flex items-center justify-center bg-black/50 p-4"
+          onClick={(e) => e.target === e.currentTarget && setIsShipModalOpen(false)}
+        >
+          <div
+            role="dialog"
+            aria-modal="true"
+            aria-labelledby="ship-modal-title"
+            className="w-full max-w-md rounded-2xl border border-border bg-surface p-6 shadow-xl space-y-4"
+          >
+            <h3 id="ship-modal-title" className="text-lg font-bold text-ink-900">
               Ship Order #{order.id}
             </h3>
             <p className="text-xs text-ink-500">

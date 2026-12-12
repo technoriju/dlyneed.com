@@ -5,7 +5,6 @@ import React, {
   useCallback,
   useContext,
   useEffect,
-  useRef,
   useState,
 } from "react";
 import { type CardProduct } from "@/lib/catalog-types";
@@ -100,8 +99,6 @@ export function CartProvider({ children }: { children: React.ReactNode }) {
   const [cartBump, setCartBump] = useState(false);
   const [wishBump, setWishBump] = useState(false);
 
-  const prevCartCount = useRef(0);
-  const prevWishCount = useRef(0);
 
   // Trigger bounce animations on count increments
   const triggerCartBump = useCallback(() => {

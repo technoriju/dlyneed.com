@@ -1,5 +1,6 @@
 import { NextRequest, NextResponse } from "next/server";
 import { db } from "@/lib/db";
+import { clampNote, confirmPaidOrder } from "@/lib/orders";
 import { verifyWebhookSignature } from "@/lib/razorpay";
 
 export async function POST(req: NextRequest) {
@@ -20,40 +21,15 @@ export async function POST(req: NextRequest) {
       const rzpOrderId = payment?.order_id;
       const rzpPaymentId = payment?.id;
 
-      if (rzpOrderId) {
+      if (rzpOrderId && rzpPaymentId) {
         const order = await db.order.findUnique({
           where: { razorpayOrderId: rzpOrderId },
-          include: { items: true },
         });
 
-        // Idempotent: only act if order is still PENDING_PAYMENT
-        if (order && order.status === "PENDING_PAYMENT") {
-          await db.$transaction(async (tx) => {
-            await tx.order.update({
-              where: { id: order.id },
-              data: {
-                status: "CONFIRMED",
-                razorpayPaymentId: rzpPaymentId,
-                events: {
-                  create: {
-                    status: "CONFIRMED",
-                    note: "Payment captured via Razorpay webhook",
-                  },
-                },
-              },
-            });
-
-            for (const item of order.items) {
-              await tx.variant.update({
-                where: { id: item.variantId },
-                data: { stock: { decrement: item.qty } },
-              });
-            }
-
-            await tx.cartItem.deleteMany({
-              where: { userId: order.userId },
-            });
-          });
+        // Idempotent: confirmPaidOrder only acts on orders still awaiting payment
+        // (including PAYMENT_FAILED, since Razorpay allows retries on one order).
+        if (order) {
+          await confirmPaidOrder(order.id, rzpPaymentId, "Payment captured via Razorpay webhook");
         }
       }
     } else if (eventType === "payment.failed") {
@@ -65,18 +41,20 @@ export async function POST(req: NextRequest) {
           where: { razorpayOrderId: rzpOrderId },
         });
 
-        if (order && order.status === "PENDING_PAYMENT") {
-          await db.order.update({
-            where: { id: order.id },
-            data: {
-              status: "PAYMENT_FAILED",
-              events: {
-                create: {
-                  status: "PAYMENT_FAILED",
-                  note: payment?.error_description || "Payment failed via Razorpay",
-                },
+        if (order) {
+          await db.$transaction(async (tx) => {
+            const res = await tx.order.updateMany({
+              where: { id: order.id, status: "PENDING_PAYMENT" },
+              data: { status: "PAYMENT_FAILED" },
+            });
+            if (res.count === 0) return;
+            await tx.orderEvent.create({
+              data: {
+                orderId: order.id,
+                status: "PAYMENT_FAILED",
+                note: clampNote(payment?.error_description || "Payment failed via Razorpay"),
               },
-            },
+            });
           });
         }
       }
@@ -91,14 +69,16 @@ export async function POST(req: NextRequest) {
 
         if (order) {
           const refundInr = refund?.amount ? (refund.amount / 100).toFixed(2) : "0.00";
+          const isFullRefund = typeof refund?.amount === "number" && refund.amount >= order.totalPaise;
           await db.order.update({
             where: { id: order.id },
             data: {
-              status: "REFUNDED",
+              // Partial refunds are logged without changing the order status
+              ...(isFullRefund ? { status: "REFUNDED" as const } : {}),
               events: {
                 create: {
-                  status: "REFUNDED",
-                  note: `Refund of ₹${refundInr} processed via Razorpay`,
+                  status: isFullRefund ? "REFUNDED" : order.status,
+                  note: `${isFullRefund ? "Refund" : "Partial refund"} of ₹${refundInr} processed via Razorpay`,
                 },
               },
             },

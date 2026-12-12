@@ -3,28 +3,39 @@ import { revalidateTag } from "next/cache";
 import { z } from "zod";
 import { getAdminSession } from "@/lib/admin-session";
 import { db } from "@/lib/db";
+import { imagePathSchema, productWriteError } from "@/lib/admin-products";
 
 interface RouteContext {
   params: Promise<{ id: string }>;
 }
 
 const updateProductSchema = z.object({
-  name: z.string().trim().min(2).optional(),
-  slug: z.string().trim().min(2).regex(/^[a-z0-9-]+$/).optional(),
+  name: z.string().trim().min(2).max(150).optional(),
+  slug: z.string().trim().min(2).max(150).regex(/^[a-z0-9-]+$/).optional(),
   description: z.string().trim().min(5).optional(),
   categoryId: z.string().min(1).optional(),
-  images: z.array(z.string()).min(1).optional(),
+  images: z.array(imagePathSchema).min(1).optional(),
   pricePaise: z.number().int().positive().optional(),
   mrpPaise: z.number().int().positive().optional(),
-  optionName: z.string().optional().nullable(),
+  optionName: z.string().max(60).optional().nullable(),
   isBestSeller: z.boolean().optional(),
   isActive: z.boolean().optional(),
   highlights: z.array(z.string()).optional(),
-  specs: z.array(z.tuple([z.string(), z.string()])).optional(),
+  // Stored as [{ label, value }], the shape the product page reads
+  specs: z
+    .array(z.tuple([z.string().max(100), z.string().max(300)]))
+    .transform((rows) => rows.map(([label, value]) => ({ label, value })))
+    .optional(),
   productType: z.enum(["DIRECT", "AFFILIATE"]).optional(),
-  affiliateUrl: z.string().trim().url().optional().nullable(),
-  affiliatePlatform: z.string().trim().optional().nullable(),
-  affiliateButtonText: z.string().trim().optional().nullable(),
+  affiliateUrl: z
+    .string()
+    .trim()
+    .url()
+    .refine((u) => /^https?:\/\//i.test(u), "Affiliate URL must start with http:// or https://")
+    .optional()
+    .nullable(),
+  affiliatePlatform: z.string().trim().max(60).optional().nullable(),
+  affiliateButtonText: z.string().trim().max(60).optional().nullable(),
 });
 
 export async function GET(req: NextRequest, { params }: RouteContext) {
@@ -74,6 +85,23 @@ export async function PATCH(req: NextRequest, { params }: RouteContext) {
       );
     }
 
+    const { pricePaise, mrpPaise } = parsed.data;
+    if (pricePaise !== undefined || mrpPaise !== undefined) {
+      const current = await db.product.findUnique({
+        where: { id },
+        select: { pricePaise: true, mrpPaise: true },
+      });
+      if (!current) {
+        return NextResponse.json({ error: "Product not found" }, { status: 404 });
+      }
+      if ((mrpPaise ?? current.mrpPaise) < (pricePaise ?? current.pricePaise)) {
+        return NextResponse.json(
+          { error: "MRP cannot be lower than the selling price" },
+          { status: 400 }
+        );
+      }
+    }
+
     const product = await db.product.update({
       where: { id },
       data: parsed.data,
@@ -84,13 +112,16 @@ export async function PATCH(req: NextRequest, { params }: RouteContext) {
     });
 
     try {
-      revalidateTag("products", "max");
+      // expire: 0 so the very next storefront request sees the change ("max" would serve stale once)
+      revalidateTag("products", { expire: 0 });
     } catch {
       // Ignored outside cache context
     }
 
     return NextResponse.json({ success: true, product });
   } catch (err) {
+    const known = productWriteError(err);
+    if (known) return known;
     console.error("PATCH /api/admin/products/[id] error:", err);
     return NextResponse.json({ error: "Failed to update product" }, { status: 500 });
   }
@@ -123,7 +154,7 @@ export async function DELETE(req: NextRequest, { params }: RouteContext) {
         data: { isActive: false },
       });
       try {
-        revalidateTag("products", "max");
+        revalidateTag("products", { expire: 0 });
       } catch {}
       return NextResponse.json({
         success: true,
@@ -135,7 +166,7 @@ export async function DELETE(req: NextRequest, { params }: RouteContext) {
 
     await db.product.delete({ where: { id } });
     try {
-      revalidateTag("products", "max");
+      revalidateTag("products", { expire: 0 });
     } catch {}
 
     return NextResponse.json({ success: true, deleted: true });

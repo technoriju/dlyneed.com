@@ -10,10 +10,12 @@ import { CheckIcon, XIcon } from "@/components/layout/icons";
 import { btnDanger, btnPrimary, btnSecondary } from "@/components/ui/button";
 import { useToast } from "@/components/ui/Toast";
 import { addDays, fmtDate, inr } from "@/lib/format";
-import type { OrderData, OrderItemData } from "./OrdersView";
+import type { OrderData } from "./OrdersView";
 
 interface OrderDetailViewProps {
   order: OrderData;
+  /** Computed on the server: still inside the 30-day return window. */
+  withinReturnWindow: boolean;
 }
 
 const STAGES = [
@@ -24,7 +26,7 @@ const STAGES = [
   { key: "DELIVERED", label: "Delivered" },
 ] as const;
 
-export function OrderDetailView({ order: initialOrder }: OrderDetailViewProps) {
+export function OrderDetailView({ order: initialOrder, withinReturnWindow }: OrderDetailViewProps) {
   const router = useRouter();
   const { addToCart } = useCart();
   const { showToast } = useToast();
@@ -43,11 +45,7 @@ export function OrderDetailView({ order: initialOrder }: OrderDetailViewProps) {
 
   const canCancel = ["CONFIRMED", "PACKED"].includes(order.status);
 
-  // 30 days check for return
-  const deliveredEvent = order.events.find((e) => e.status === "DELIVERED");
-  const deliveredDate = deliveredEvent ? new Date(deliveredEvent.at) : new Date(order.createdAt);
-  const isWithin30Days = Date.now() - deliveredDate.getTime() < 30 * 24 * 60 * 60 * 1000;
-  const canReturn = isDelivered && isWithin30Days;
+  const canReturn = isDelivered && withinReturnWindow;
 
   const addr = (order.addressSnapshot as {
     name?: string;

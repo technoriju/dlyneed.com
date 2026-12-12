@@ -1,3 +1,4 @@
+import { safeNextPath } from "../lib/safe-redirect";
 import { describe, expect, it, vi } from "vitest";
 
 vi.mock("server-only", () => ({}));
@@ -11,7 +12,6 @@ import { POST as SendOtpPOST } from "../app/api/auth/otp/send/route";
 import { POST as VerifyOtpPOST } from "../app/api/auth/otp/verify/route";
 import { POST as ProfilePOST } from "../app/api/auth/profile/route";
 import { POST as LogoutPOST } from "../app/api/auth/logout/route";
-import { GET as MeGET } from "../app/api/auth/me/route";
 import { db } from "../lib/db";
 import {
   checkRateLimit,
@@ -20,7 +20,7 @@ import {
   sendOtp,
   verifyOtp,
 } from "../lib/auth-service";
-import { SESSION_COOKIE_NAME, PENDING_COOKIE_NAME, signPendingAuth } from "../lib/session";
+import { PENDING_COOKIE_NAME, signPendingAuth } from "../lib/session";
 
 describe("Phone-OTP Authentication (Step 7)", () => {
   describe("Phone Normalization & Hashing (Spec §10)", () => {
@@ -92,6 +92,23 @@ describe("Phone-OTP Authentication (Step 7)", () => {
       // OTP record should now be consumed/deleted
       const consumed = await db.otpVerification.findUnique({ where: { phone: testPhone } });
       expect(consumed).toBeNull();
+    });
+  });
+
+  describe("Legacy accounts stored without +91", () => {
+    it("are found on login and migrated to E.164, keeping the same account", async () => {
+      const raw = "9666655555";
+      await db.user.deleteMany({ where: { phone: { in: [raw, `+91${raw}`] } } });
+      const legacy = await db.user.create({ data: { phone: raw, name: "Legacy Buyer" } });
+
+      const sendRes = await sendOtp(raw);
+      const verifyRes = await verifyOtp(raw, sendRes.devOtp!);
+      expect(verifyRes.success).toBe(true);
+      expect(verifyRes.isNew).toBe(false);
+      expect(verifyRes.user?.id).toBe(legacy.id);
+      expect(verifyRes.user?.phone).toBe(`+91${raw}`);
+
+      await db.user.delete({ where: { id: legacy.id } });
     });
   });
 
@@ -185,3 +202,34 @@ describe("Phone-OTP Authentication (Step 7)", () => {
     });
   });
 });
+
+describe("safeNextPath (login redirect)", () => {
+  it("keeps same-site paths and rejects external targets", () => {
+    expect(safeNextPath("/account/orders", "/account")).toBe("/account/orders");
+    expect(safeNextPath("https://evil.example", "/account")).toBe("/account");
+    expect(safeNextPath("//evil.example", "/account")).toBe("/account");
+    expect(safeNextPath("/\\evil.example", "/account")).toBe("/account");
+    expect(safeNextPath(null, "/account")).toBe("/account");
+  });
+});
+
+describe("OTP delivery modes", () => {
+  it("returns the code for on-screen display only in demo mode", async () => {
+    const { sendOtpSms } = await import("../lib/sms");
+    try {
+      vi.stubEnv("DEMO_MODE", "true");
+      vi.stubEnv("NODE_ENV", "production");
+      const demo = await sendOtpSms({ phone: "+919876500001", code: "123456" });
+      expect(demo).toMatchObject({ success: true, mockCode: "123456" });
+
+      vi.stubEnv("DEMO_MODE", "false");
+      vi.stubEnv("MSG91_AUTH_KEY", "");
+      const proper = await sendOtpSms({ phone: "+919876500001", code: "123456" });
+      expect(proper.success).toBe(false);
+      expect(proper.mockCode).toBeUndefined();
+    } finally {
+      vi.unstubAllEnvs();
+    }
+  });
+});
+

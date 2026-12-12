@@ -59,14 +59,15 @@ export async function POST(req: NextRequest) {
       return res;
     }
 
-    // New user: sign pending auth token and set cookie
-    const pendingToken = await signPendingAuth(phone);
+    // New user: sign pending auth token with the normalized phone, so the account
+    // is stored as +91XXXXXXXXXX and found again on the next login
+    const pendingToken = await signPendingAuth(result.phone!);
     await setPendingCookie(pendingToken);
 
     const res = NextResponse.json({
       success: true,
       isNew: true,
-      phone,
+      phone: result.phone,
     });
 
     res.cookies.set(PENDING_COOKIE_NAME, pendingToken, {

@@ -12,7 +12,7 @@ const addItemSchema = z.object({
 
 const mergeSchema = z.object({
   action: z.literal("merge"),
-  productIds: z.array(z.string().min(1)),
+  productIds: z.array(z.string().min(1)).max(100),
 });
 
 const postSchema = z.union([mergeSchema, addItemSchema]);
@@ -33,7 +33,7 @@ export async function GET(req: NextRequest) {
     const rawIds = searchParams.get("ids");
     let ids: string[] = [];
     if (rawIds) {
-      ids = rawIds.split(",").map((s) => s.trim()).filter(Boolean);
+      ids = rawIds.split(",").map((s) => s.trim()).filter(Boolean).slice(0, 100);
     }
 
     if (ids.length === 0) {

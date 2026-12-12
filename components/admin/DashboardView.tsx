@@ -46,10 +46,11 @@ export function DashboardView({ initialData }: DashboardViewProps) {
         body: JSON.stringify({ variantId, delta: 5 }),
       });
       if (res.ok) {
+        const { variant } = await res.json();
         setData((prev) => ({
           ...prev,
           lowStockVariants: prev.lowStockVariants
-            .map((v) => (v.id === variantId ? { ...v, stock: v.stock + 5 } : v))
+            .map((v) => (v.id === variantId ? { ...v, stock: variant.stock } : v))
             .filter((v) => v.stock <= 5),
         }));
       }
@@ -167,7 +168,7 @@ export function DashboardView({ initialData }: DashboardViewProps) {
                     </div>
                     <span className="text-ink-500">
                       {order.items.length} item{order.items.length === 1 ? "" : "s"} ·{" "}
-                      {fmtDate(order.createdAt, { day: "numeric", month: "short" })}
+                      {fmtDate(order.createdAt, { day: "numeric", month: "short", timeZone: "Asia/Kolkata" })}
                     </span>
                   </div>
 
@@ -229,7 +230,8 @@ export function DashboardView({ initialData }: DashboardViewProps) {
                       type="button"
                       onClick={() => handleQuickAddStock(v.id)}
                       disabled={replenishing === v.id}
-                      className="cursor-pointer rounded border border-border px-2 py-1 text-[11px] font-semibold text-ink-700 hover:bg-surface-muted transition-colors"
+                      aria-label={`Add 5 units to ${v.sku}`}
+                      className="cursor-pointer rounded border border-border px-2 py-1 text-[11px] font-semibold text-ink-700 hover:bg-surface-muted disabled:opacity-50 transition-colors"
                     >
                       {replenishing === v.id ? "..." : "+5"}
                     </button>

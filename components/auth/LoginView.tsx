@@ -5,13 +5,14 @@ import React, { useEffect, useRef, useState } from "react";
 import { useCart } from "@/components/cart/CartContext";
 import { InfoIcon } from "@/components/layout/icons";
 import { useToast } from "@/components/ui/Toast";
+import { safeNextPath } from "@/lib/safe-redirect";
 
 type Step = "phone" | "otp" | "profile";
 
 export function LoginView() {
   const router = useRouter();
   const searchParams = useSearchParams();
-  const next = searchParams.get("next") || "/account";
+  const next = safeNextPath(searchParams.get("next"), "/account");
 
   const { isLoggedIn, loginUser } = useCart();
   const { showToast } = useToast();
@@ -318,16 +319,16 @@ export function LoginView() {
               ))}
             </div>
 
-            {/* Development Mock Notice */}
+            {/* Demo mode notice (server only returns devOtp when DEMO_MODE is on) */}
             <div className="flex items-start gap-2.5 rounded-md border border-border bg-brand-50 p-3 text-[13px] text-ink-700">
               <InfoIcon size={18} className="mt-0.5 shrink-0 text-brand-600" />
               <span>
                 {devOtp ? (
                   <>
-                    Development simulator code: <strong className="text-ink-900 font-mono font-bold">{devOtp}</strong>
+                    Demo mode: no SMS is sent. Your code is <strong className="text-ink-900 font-mono font-bold">{devOtp}</strong>
                   </>
                 ) : (
-                  "Development simulator active. Check the server console or resend code."
+                  `We sent a 6-digit code by SMS. It expires in 5 minutes.`
                 )}
               </span>
             </div>

@@ -25,9 +25,7 @@ describe("Account Area, Orders & Addresses (Step 9)", () => {
   let testUser: { id: string; phone: string; name: string };
   let otherUser: { id: string; phone: string; name: string };
   let sessionCookie: string;
-  let otherSessionCookie: string;
   let testVariantId: string;
-  let initialStock: number;
 
   it("sets up test users and seed products", async () => {
     // 1. Create main test user
@@ -53,12 +51,6 @@ describe("Account Area, Orders & Addresses (Step 9)", () => {
       create: { phone: otherPhone, name: "Other User" },
     });
     otherUser = { id: other.id, phone: other.phone, name: other.name };
-    const otherToken = await signSession({
-      userId: other.id,
-      phone: other.phone,
-      name: other.name,
-    });
-    otherSessionCookie = `${SESSION_COOKIE_NAME}=${otherToken}`;
 
     // Clean previous test data
     await db.orderEvent.deleteMany({
@@ -76,7 +68,6 @@ describe("Account Area, Orders & Addresses (Step 9)", () => {
     });
     expect(variant).toBeDefined();
     testVariantId = variant!.id;
-    initialStock = variant!.stock;
   });
 
   describe("Orders API (/api/orders and /api/orders/[id])", () => {
@@ -233,9 +224,9 @@ describe("Account Area, Orders & Addresses (Step 9)", () => {
       expect(resAll.status).toBe(200);
       const dataAll = await resAll.json();
       expect(dataAll.orders.length).toBe(2);
-      expect(dataAll.orders.map((o: any) => o.id)).toContain(order1Id);
-      expect(dataAll.orders.map((o: any) => o.id)).toContain(order2Id);
-      expect(dataAll.orders.map((o: any) => o.id)).not.toContain(otherOrderId);
+      expect(dataAll.orders.map((o: { id: string }) => o.id)).toContain(order1Id);
+      expect(dataAll.orders.map((o: { id: string }) => o.id)).toContain(order2Id);
+      expect(dataAll.orders.map((o: { id: string }) => o.id)).not.toContain(otherOrderId);
 
       // 2. Filter = active
       const reqActive = new NextRequest("http://localhost:3000/api/orders?filter=active", {

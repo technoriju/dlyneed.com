@@ -1,5 +1,6 @@
 import crypto from "crypto";
 import { db } from "@/lib/db";
+import { getSecret } from "@/lib/secrets";
 import { sendOtpSms } from "@/lib/sms";
 
 // Rate limiting state: phone or IP -> timestamps array (sliding window)
@@ -39,7 +40,7 @@ export function normalizeIndianPhone(input: string): string | null {
  * Creates SHA-256 hash of the 6-digit OTP and phone for secure DB storage.
  */
 export function hashOtp(code: string, phone: string): string {
-  const secret = process.env.SESSION_SECRET || "shopmate-otp-salt";
+  const secret = getSecret("SESSION_SECRET");
   return crypto
     .createHash("sha256")
     .update(`${code}:${phone}:${secret}`)
@@ -50,14 +51,18 @@ export function hashOtp(code: string, phone: string): string {
  * Checks and updates rate limit for a key (phone or IP).
  * Returns true if allowed, false if limit exceeded.
  */
-export function checkRateLimit(key: string): boolean {
+export function checkRateLimit(
+  key: string,
+  maxRequests = RATE_LIMIT_MAX_REQUESTS,
+  windowMs = RATE_LIMIT_WINDOW_MS
+): boolean {
   const now = Date.now();
   const timestamps = rateLimitMap.get(key) || [];
 
   // Remove timestamps outside the sliding window
-  const activeTimestamps = timestamps.filter((t) => now - t < RATE_LIMIT_WINDOW_MS);
+  const activeTimestamps = timestamps.filter((t) => now - t < windowMs);
 
-  if (activeTimestamps.length >= RATE_LIMIT_MAX_REQUESTS) {
+  if (activeTimestamps.length >= maxRequests) {
     rateLimitMap.set(key, activeTimestamps);
     return false;
   }
@@ -121,6 +126,13 @@ export async function sendOtp(phoneInput: string, ip?: string): Promise<{
 
   // Send SMS (mock in development)
   const smsResult = await sendOtpSms({ phone, code });
+  if (!smsResult.success) {
+    await db.otpVerification.delete({ where: { phone } }).catch(() => {});
+    return {
+      success: false,
+      error: "We couldn't send the verification code right now. Please try again shortly.",
+    };
+  }
 
   return {
     success: true,
@@ -136,6 +148,8 @@ export async function verifyOtp(phoneInput: string, codeInput: string): Promise<
   success: boolean;
   error?: string;
   isNew?: boolean;
+  /** Normalized E.164 phone, e.g. +919876543210 */
+  phone?: string;
   user?: { id: string; name: string; phone: string; email: string | null };
 }> {
   const phone = normalizeIndianPhone(phoneInput);
@@ -162,8 +176,13 @@ export async function verifyOtp(phoneInput: string, codeInput: string): Promise<
     return { success: false, error: "The verification code has expired. Please request a new one." };
   }
 
-  // Check max attempts
-  if (record.attempts >= MAX_OTP_ATTEMPTS) {
+  // Consume an attempt atomically before comparing, so parallel guesses
+  // cannot exceed MAX_OTP_ATTEMPTS
+  const claimed = await db.otpVerification.updateMany({
+    where: { phone, attempts: { lt: MAX_OTP_ATTEMPTS } },
+    data: { attempts: { increment: 1 } },
+  });
+  if (claimed.count === 0) {
     await db.otpVerification.delete({ where: { phone } }).catch(() => {});
     return { success: false, error: "Too many failed attempts. Please request a new code." };
   }
@@ -172,11 +191,6 @@ export async function verifyOtp(phoneInput: string, codeInput: string): Promise<
 
   if (record.codeHash !== expectedHash) {
     const updatedAttempts = record.attempts + 1;
-    await db.otpVerification.update({
-      where: { phone },
-      data: { attempts: updatedAttempts },
-    });
-
     const remaining = MAX_OTP_ATTEMPTS - updatedAttempts;
     if (remaining <= 0) {
       await db.otpVerification.delete({ where: { phone } }).catch(() => {});
@@ -189,14 +203,30 @@ export async function verifyOtp(phoneInput: string, codeInput: string): Promise<
     };
   }
 
-  // Code is verified: remove the OTP record
-  await db.otpVerification.delete({ where: { phone } }).catch(() => {});
+  // Code is verified: remove the OTP record. Single use: if a parallel request
+  // already consumed it, this one fails.
+  const consumed = await db.otpVerification.deleteMany({
+    where: { phone, codeHash: expectedHash },
+  });
+  if (consumed.count === 0) {
+    return { success: false, error: "This code was already used. Please request a new one." };
+  }
 
   // Check if user already exists
-  const user = await db.user.findUnique({
-    where: { phone },
-    select: { id: true, name: true, phone: true, email: true },
-  });
+  const userSelect = { id: true, name: true, phone: true, email: true } as const;
+  let user = await db.user.findUnique({ where: { phone }, select: userSelect });
+
+  // Accounts created before signup normalized phones were stored as typed digits
+  // (9876543210 or 919876543210); move them to E.164 so they keep their orders.
+  if (!user) {
+    const legacy = await db.user.findFirst({
+      where: { phone: { in: [phone.slice(3), phone.slice(1)] } },
+      select: { id: true },
+    });
+    if (legacy) {
+      user = await db.user.update({ where: { id: legacy.id }, data: { phone }, select: userSelect });
+    }
+  }
 
   if (user) {
     return {
@@ -209,5 +239,6 @@ export async function verifyOtp(phoneInput: string, codeInput: string): Promise<
   return {
     success: true,
     isNew: true,
+    phone,
   };
 }

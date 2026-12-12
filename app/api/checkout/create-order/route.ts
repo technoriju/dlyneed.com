@@ -1,17 +1,11 @@
 import { NextRequest, NextResponse } from "next/server";
 import { z } from "zod";
 import { db } from "@/lib/db";
-import { getCouponByCode, getUserCart } from "@/lib/cart-server";
-import {
-  calculateCouponDiscount,
-  COD_FEE_PAISE,
-  EXPRESS_SHIPPING_FEE_PAISE,
-  FREE_SHIPPING_THRESHOLD_PAISE,
-  STANDARD_SHIPPING_FEE_PAISE,
-} from "@/lib/pricing";
+import { Prisma } from "@/lib/generated/prisma/client";
+import { getCheckoutPricing } from "@/lib/checkout-pricing";
+import { decrementStock, OutOfStockError } from "@/lib/orders";
 import { createRazorpayOrder } from "@/lib/razorpay";
 import { getSessionUser } from "@/lib/session";
-import { MAX_COD_ORDER_PAISE } from "../quote/route";
 
 const createOrderSchema = z.object({
   addressId: z.string().min(1, "Delivery address is required"),
@@ -34,6 +28,24 @@ async function generateNextOrderId(): Promise<string> {
   }
 
   return candidateId;
+}
+
+/**
+ * Runs `create` with the next order ID, retrying when a concurrent checkout
+ * took the same ID (unique constraint violation).
+ */
+async function createWithOrderId<T>(create: (orderId: string) => Promise<T>): Promise<T> {
+  const maxAttempts = 5;
+  for (let attempt = 1; ; attempt++) {
+    const orderId = await generateNextOrderId();
+    try {
+      return await create(orderId);
+    } catch (err) {
+      const isIdCollision =
+        err instanceof Prisma.PrismaClientKnownRequestError && err.code === "P2002";
+      if (!isIdCollision || attempt >= maxAttempts) throw err;
+    }
+  }
 }
 
 export async function POST(req: NextRequest) {
@@ -62,54 +74,32 @@ export async function POST(req: NextRequest) {
       return NextResponse.json({ error: "Selected address not found" }, { status: 400 });
     }
 
-    // Load actual lines from DB
-    const { items } = await getUserCart(user.id);
+    const pricing = await getCheckoutPricing(user.id, { delivery, paymentMethod, couponCode });
+    const { items } = pricing;
     if (items.length === 0) {
       return NextResponse.json({ error: "Cart is empty" }, { status: 400 });
     }
 
-    const mrpTotalPaise = items.reduce((sum, item) => sum + item.mrpPaise * item.qty, 0);
-    const subtotalPaise = items.reduce((sum, item) => sum + item.pricePaise * item.qty, 0);
-    const mrpDiscountPaise = Math.max(0, mrpTotalPaise - subtotalPaise);
-
-    // Coupon verification
-    let couponDiscountPaise = 0;
-    let validCouponCode: string | null = null;
-
-    if (couponCode) {
-      const coupon = await getCouponByCode(couponCode);
-      if (coupon && coupon.isActive) {
-        const res = calculateCouponDiscount(coupon, subtotalPaise);
-        if (res.meetsMinOrder) {
-          validCouponCode = coupon.code;
-          couponDiscountPaise = res.discountPaise;
-        }
-      }
+    // Cart lines are already capped at available stock; this catches sold-out items
+    const unavailable = items.find((item) => item.stock < item.qty);
+    if (unavailable) {
+      return NextResponse.json(
+        { error: `${unavailable.name} is out of stock. Please remove it from your cart.` },
+        { status: 409 }
+      );
     }
 
-    const effectiveSubtotal = Math.max(0, subtotalPaise - couponDiscountPaise);
-    const shippingPaise =
-      effectiveSubtotal >= FREE_SHIPPING_THRESHOLD_PAISE ? 0 : STANDARD_SHIPPING_FEE_PAISE;
-    const expressFeePaise = delivery === "express" ? EXPRESS_SHIPPING_FEE_PAISE : 0;
-
-    // Check COD rules
     const isCod = paymentMethod === "cod";
-    if (isCod) {
-      const codCheckTotal = effectiveSubtotal + shippingPaise + expressFeePaise + COD_FEE_PAISE;
-      if (codCheckTotal > MAX_COD_ORDER_PAISE) {
-        return NextResponse.json(
-          { error: "Cash on delivery is not available for orders over ₹10,000" },
-          { status: 400 }
-        );
-      }
+    if (isCod && !pricing.codAvailable) {
+      return NextResponse.json(
+        { error: "Cash on delivery is not available for orders over ₹10,000" },
+        { status: 400 }
+      );
     }
 
-    const codFeePaise = isCod ? COD_FEE_PAISE : 0;
-    const feesPaise = expressFeePaise + codFeePaise;
-    const totalPaise = effectiveSubtotal + shippingPaise + feesPaise;
-    const discountPaise = mrpDiscountPaise + couponDiscountPaise;
-
-    const orderId = await generateNextOrderId();
+    const { subtotalPaise, shippingPaise, feesPaise, totalPaise } = pricing;
+    const validCouponCode = pricing.couponCode;
+    const discountPaise = pricing.totalSavingsPaise;
 
     const addressSnapshot = {
       name: address.name,
@@ -122,55 +112,65 @@ export async function POST(req: NextRequest) {
       type: address.type,
     };
 
+    const orderData = (orderId: string) => ({
+      id: orderId,
+      userId: user.id,
+      addressSnapshot,
+      delivery,
+      paymentMethod,
+      subtotalPaise,
+      discountPaise,
+      couponCode: validCouponCode,
+      shippingPaise,
+      feesPaise,
+      totalPaise,
+      items: {
+        create: items.map((item) => ({
+          variantId: item.variantId,
+          name: item.name,
+          option: item.optionValue || null,
+          image: item.image,
+          unitPaise: item.pricePaise,
+          qty: item.qty,
+        })),
+      },
+    });
+
     if (isCod) {
       // Direct confirmation for COD orders (spec §6)
-      await db.$transaction(async (tx) => {
-        await tx.order.create({
-          data: {
-            id: orderId,
-            userId: user.id,
-            status: "CONFIRMED",
-            addressSnapshot,
-            delivery,
-            paymentMethod: "cod",
-            subtotalPaise,
-            discountPaise,
-            couponCode: validCouponCode,
-            shippingPaise,
-            feesPaise,
-            totalPaise,
-            items: {
-              create: items.map((item) => ({
-                variantId: item.variantId,
-                name: item.name,
-                option: item.optionValue || null,
-                image: item.image,
-                unitPaise: item.pricePaise,
-                qty: item.qty,
-              })),
-            },
-            events: {
-              create: {
+      let orderId: string;
+      try {
+        orderId = await createWithOrderId((id) =>
+          db.$transaction(async (tx) => {
+            await tx.order.create({
+              data: {
+                ...orderData(id),
                 status: "CONFIRMED",
-                note: "Order placed via Cash on Delivery",
+                events: {
+                  create: { status: "CONFIRMED", note: "Order placed via Cash on Delivery" },
+                },
               },
-            },
-          },
-        });
+            });
 
-        // Decrement stock for each item variant
-        for (const item of items) {
-          await tx.variant.update({
-            where: { id: item.variantId },
-            data: { stock: { decrement: item.qty } },
-          });
+            // Decrement stock only if still available (another order may have taken it)
+            const shortItems = await decrementStock(tx, items);
+            if (shortItems.length > 0) {
+              throw new OutOfStockError(shortItems);
+            }
+
+            await tx.cartItem.deleteMany({ where: { userId: user.id } });
+            return id;
+          })
+        );
+      } catch (err) {
+        if (err instanceof OutOfStockError) {
+          return NextResponse.json(
+            { error: `${err.items.join(", ")} just went out of stock. Please update your cart.` },
+            { status: 409 }
+          );
         }
-
-        // Clear user's cart
-        await tx.cartItem.deleteMany({
-          where: { userId: user.id },
-        });
-      });
+        throw err;
+      }
 
       return NextResponse.json({
         success: true,
@@ -181,48 +181,43 @@ export async function POST(req: NextRequest) {
       });
     }
 
-    // Online payment flow: create order in PENDING_PAYMENT status and initiate Razorpay
-    const rzpOrder = await createRazorpayOrder({
-      amountPaise: totalPaise,
-      receipt: orderId,
-      notes: {
-        orderId,
-        userId: user.id,
-      },
-    });
-
-    await db.order.create({
-      data: {
-        id: orderId,
-        userId: user.id,
-        status: "PENDING_PAYMENT",
-        addressSnapshot,
-        delivery,
-        paymentMethod,
-        subtotalPaise,
-        discountPaise,
-        couponCode: validCouponCode,
-        shippingPaise,
-        feesPaise,
-        totalPaise,
-        razorpayOrderId: rzpOrder.id,
-        items: {
-          create: items.map((item) => ({
-            variantId: item.variantId,
-            name: item.name,
-            option: item.optionValue || null,
-            image: item.image,
-            unitPaise: item.pricePaise,
-            qty: item.qty,
-          })),
-        },
-        events: {
-          create: {
-            status: "PENDING_PAYMENT",
-            note: `Order initiated, awaiting ${paymentMethod.toUpperCase()} payment via Razorpay`,
+    // Online payment flow: reserve the order row first (so the ID is final),
+    // then create the Razorpay order for it.
+    const orderId = await createWithOrderId(async (id) => {
+      await db.order.create({
+        data: {
+          ...orderData(id),
+          status: "PENDING_PAYMENT",
+          events: {
+            create: {
+              status: "PENDING_PAYMENT",
+              note: `Order initiated, awaiting ${paymentMethod.toUpperCase()} payment via Razorpay`,
+            },
           },
         },
-      },
+      });
+      return id;
+    });
+
+    let rzpOrder;
+    try {
+      rzpOrder = await createRazorpayOrder({
+        amountPaise: totalPaise,
+        receipt: orderId,
+        notes: { orderId, userId: user.id },
+      });
+    } catch (err) {
+      console.error(`Razorpay order creation failed for ${orderId}:`, err);
+      await db.order.delete({ where: { id: orderId } });
+      return NextResponse.json(
+        { error: "Payment gateway is unavailable. Please try again in a moment." },
+        { status: 502 }
+      );
+    }
+
+    await db.order.update({
+      where: { id: orderId },
+      data: { razorpayOrderId: rzpOrder.id },
     });
 
     return NextResponse.json({

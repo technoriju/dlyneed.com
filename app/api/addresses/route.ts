@@ -4,12 +4,12 @@ import { db } from "@/lib/db";
 import { getSessionUser } from "@/lib/session";
 
 const addressSchema = z.object({
-  name: z.string().trim().min(2, "Enter full name"),
+  name: z.string().trim().min(2, "Enter full name").max(80, "Name is too long"),
   phone: z.string().trim().regex(/^[6-9]\d{9}$/, "Enter a 10-digit mobile number starting with 6–9"),
-  line1: z.string().trim().min(5, "Enter house no., building, street"),
-  line2: z.string().trim().optional(),
-  city: z.string().trim().min(2, "Enter city"),
-  state: z.string().trim().min(2, "Select state"),
+  line1: z.string().trim().min(5, "Enter house no., building, street").max(150, "Address line is too long"),
+  line2: z.string().trim().max(150, "Address line is too long").optional(),
+  city: z.string().trim().min(2, "Enter city").max(60, "City is too long"),
+  state: z.string().trim().min(2, "Select state").max(60, "State is too long"),
   pincode: z.string().trim().regex(/^[1-9]\d{5}$/, "Enter a valid 6-digit pincode"),
   type: z.enum(["Home", "Work", "Other"]).default("Home"),
   isDefault: z.boolean().optional().default(false),
