@@ -20,6 +20,9 @@ type PageProps = {
 
 export async function generateStaticParams() {
   const slugs = await getAllProductSlugs();
+  // Cache Components require at least one param; an empty DB (e.g. CI) would fail the build.
+  // The placeholder hits notFound(); real slugs still render on demand.
+  if (slugs.length === 0) return [{ slug: "__placeholder__" }];
   return slugs.map((slug) => ({ slug }));
 }
 
