@@ -1,0 +1,76 @@
+# .github/workflows/deploy.yml
+# CI for dlyneed (Next.js + Prisma) on Hostinger Business/Cloud "Node.js web app".
+#
+# Hostinger does the deploy itself: connect this repo in hPanel
+# (Websites -> Add Website -> Node.js -> GitHub, branch: main) and every push
+# to main is built (`npm run build`) and restarted by Hostinger.
+# SSH/rsync deploys don't work on these plans (npm can't run over SSH).
+#
+# This workflow is the safety check: lint, test and build must pass.
+# Make it a required status check on main (Settings -> Branches) and merge via PRs,
+# so broken code never reaches the branch Hostinger deploys.
+
+name: CI
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+    branches: [main]
+  workflow_dispatch:
+
+concurrency:
+  group: ci-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  check:
+    runs-on: ubuntu-latest
+
+    services:
+      mariadb:
+        image: mariadb:11
+        env:
+          MARIADB_ROOT_PASSWORD: ci
+        ports:
+          - 3306:3306
+        options: >-
+          --health-cmd="healthcheck.sh --connect --innodb_initialized"
+          --health-interval=5s
+          --health-timeout=5s
+          --health-retries=20
+
+    env:
+      # Throwaway CI databases inside the mariadb container above, NOT Hostinger.
+      # Never put real credentials here; production DB settings go in hPanel env vars.
+      DATABASE_URL: mysql://root:ci@127.0.0.1:3306/dlyneed
+      TEST_DATABASE_URL: mysql://root:ci@127.0.0.1:3306/dlyneed_test
+      NEXT_PUBLIC_SITE_URL: https://dlyneed.com
+
+    steps:
+      - name: Checkout code
+        uses: actions/checkout@v4
+
+      - name: Setup Node
+        uses: actions/setup-node@v4
+        with:
+          node-version: 22   # pick the same version (22) in hPanel build settings
+          cache: npm
+
+      - name: Install
+        run: npm ci
+
+      - name: Prepare databases
+        run: |
+          npx prisma generate
+          npx prisma db push
+          npm run test:db
+
+      - name: Lint
+        run: npm run lint
+
+      - name: Test
+        run: npm test
+
+      - name: Build
+        run: npm run build
