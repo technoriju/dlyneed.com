@@ -41,8 +41,8 @@ jobs:
           --health-retries=20
 
     env:
-      DATABASE_URL: mysql://u440336261_dlyneed:<oSPrrU$FQHEL^C3x>@127.0.0.1:3306/u440336261_dlyneed
-      TEST_DATABASE_URL: mysql://u440336261_dlyneed:<oSPrrU$FQHEL^C3x>@127.0.0.1:3306/u440336261_dlyneed
+      DATABASE_URL: mysql://u440336261_dlyneed:<s8o5cVZ+8G;>@127.0.0.1:3306/u440336261_dlyneed
+      TEST_DATABASE_URL: mysql://u440336261_dlyneed:<s8o5cVZ+8G;>@127.0.0.1:3306/u440336261_dlyneed
       NEXT_PUBLIC_SITE_URL: https://dlyneed.com
 
     steps:
