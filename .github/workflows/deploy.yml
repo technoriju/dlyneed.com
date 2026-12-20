@@ -41,8 +41,10 @@ jobs:
           --health-retries=20
 
     env:
-      DATABASE_URL: mysql://u440336261_dlyneed:<s8o5cVZ+8G;>@127.0.0.1:3306/u440336261_dlyneed
-      TEST_DATABASE_URL: mysql://u440336261_dlyneed:<s8o5cVZ+8G;>@127.0.0.1:3306/u440336261_dlyneed
+      # Throwaway CI databases inside the mariadb container above, NOT Hostinger.
+      # Never put real credentials here; production DB settings go in hPanel env vars.
+      DATABASE_URL: mysql://root:ci@127.0.0.1:3306/dlyneed
+      TEST_DATABASE_URL: mysql://root:ci@127.0.0.1:3306/dlyneed_test
       NEXT_PUBLIC_SITE_URL: https://dlyneed.com
 
     steps:
